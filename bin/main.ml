@@ -42,6 +42,12 @@ let parse src =
   let ast = parse_string src in
   print_endline (unparse_ast ast)
 
+(* Debug: print the program after closure conversion. *)
+let closure_convert src =
+  let ast = parse_string src in
+  let typed = stage "Type error" (fun () -> type_synth ast) in
+  print_string (Llang.Closure_ir.string_of_program (Llang.Closure_conv.convert_program typed))
+
 (* ---------- REPL ---------- *)
 
 let repl () =
@@ -60,7 +66,7 @@ let repl () =
 (* ---------- Command line ---------- *)
 
 let usage () =
-  prerr_endline "usage: llang -i [file] | llang -c [file] | llang -p [file]";
+  prerr_endline "usage: llang -i [file] | llang -c [file] | llang -p [file] | llang --cc [file]";
   exit 2
 
 let () =
@@ -72,6 +78,8 @@ let () =
     | ["-c"]       -> compile (read_stdin ())
     | ["-p"; file] -> parse (read_file file)
     | ["-p"]       -> parse (read_stdin ())
+    | ["--cc"; file] -> closure_convert (read_file file)
+    | ["--cc"]       -> closure_convert (read_stdin ())
     | _            -> usage ()
   with e ->
     prerr_endline (message_of_exception e);

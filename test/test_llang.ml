@@ -487,6 +487,94 @@ let test_lexer_identifiers_with_underscores _ =
   assert_equal (Id (new_symbol "_x")) (parse_string "_x");
   assert_equal (Int 2) (eval_s "let _x = 1 in _x + 1")
 
+(* ---------- Module 7: closure conversion ---------- *)
+
+module CC = Llang.Closure_conv
+module CI = Llang.Closure_ir
+module T = Llang.Ast_typed
+
+(* [fv lets body]: the free variables of [body], as names. The type checker
+   rejects unbound variables, so [body] is checked inside [lets] (which bind
+   them) and the free variables are taken of [body] alone, under the lets. *)
+let fv lets body =
+  let src = String.concat "" (List.map (fun (x, e) -> "let " ^ x ^ " = " ^ e ^ " in ") lets)
+            ^ "(" ^ body ^ ")" in
+  let rec under_lets n e = match n, e with
+    | 0, e -> e
+    | n, T.Let (_, _, e2, _) -> under_lets (n - 1) e2
+    | _ -> assert_failure "expected a let" in
+  let inner = under_lets (List.length lets) (Llang.Typing.type_synth (parse_string src)) in
+  List.map (fun (x, _) -> string_of_symbol x) (CC.free_vars inner)
+
+let test_free_vars _ =
+  let check expected lets body =
+    assert_equal ~msg:body ~printer:(String.concat ", ") expected (fv lets body) in
+  let ints names = List.map (fun x -> (x, "1")) names in
+  (* in order of first use, without duplicates *)
+  check [ "x"; "y" ] (ints [ "x"; "y" ]) "x + y * x";
+  (* the parameter is bound by the fun *)
+  check [ "x" ] (ints [ "x" ]) "fun (y : int) -> x + y";
+  (* z is bound by the let, w is not *)
+  check [ "w" ] (ints [ "w" ]) "let z = 1 in z + w";
+  (* a let binds its name only in the body: the x in x + 1 is the outer one *)
+  check [ "x"; "u" ] (ints [ "x"; "u" ]) "let x = x + 1 in x + u";
+  check [ "z" ] (ints [ "z" ]) "fun (x : int) -> fun (y : int) -> x + y + z";
+  check [ "g" ] [ ("g", "fun (n : int) -> n") ] "fun (f : int -> int) -> f (g 1)";
+  (* no free variables *)
+  check [] [] "fun (x : int) -> x"
+
+let cc s = CI.string_of_program (CC.convert_program (Llang.Typing.type_synth (parse_string s)))
+
+let test_cc_curried_add _ =
+  assert_equal ~printer:(fun s -> s)
+    "f_0(env {x : int}, y : int) : int =\n\
+    \  (x + y)\n\
+     f_1(env {}, x : int) : int -> int =\n\
+    \  closure(f_0, [x])\n\
+     main =\n\
+    \  (let add = closure(f_1, []) in ((add 3) 4))\n"
+    (cc "let add = fun (x : int) -> fun (y : int) -> x + y in add 3 4")
+
+let test_cc_nested_capture _ =
+  (* inside f_1, a comes from f_1's env, b from a let and x from the parameter *)
+  assert_equal ~printer:(fun s -> s)
+    "f_0(env {a : int, b : int, x : int}, y : int) : int =\n\
+    \  (((a + b) + x) + y)\n\
+     f_1(env {a : int}, x : int) : int -> int =\n\
+    \  (let b = 10 in closure(f_0, [a, b, x]))\n\
+     main =\n\
+    \  (let a = 1 in (let f = closure(f_1, [a]) in ((f 100) 1000)))\n"
+    (cc "let a = 1 in let f = fun (x : int) -> let b = 10 in fun (y : int) -> a + b + x + y in f 100 1000")
+
+let test_cc_static_scoping _ =
+  (* the closure captures the x that is visible where the fun is written *)
+  assert_equal ~printer:(fun s -> s)
+    "f_0(env {x : int}, y : int) : int =\n\
+    \  (x + y)\n\
+     main =\n\
+    \  (let x = 1 in (let f = closure(f_0, [x]) in (let x = 100 in (f 1))))\n"
+    (cc "let x = 1 in let f = fun (y : int) -> x + y in let x = 100 in f 1")
+
+let test_cc_hoists_every_fun _ =
+  let p = CC.convert_program (Llang.Typing.type_synth (parse_string
+    "let c = fun (f : int -> int) -> fun (g : int -> int) -> \
+       let y = 2 in fun (x : int) -> y * f (g x) in \
+     let i = let m = 2 in fun (x : int) -> x * m in \
+     let j = fun (x : int) -> x + 1 in \
+     let d = c i i in let e = c j j in d 2 + e 2")) in
+  (* spec_compose has 5 funs: 5 hoisted functions, numbered 0..4 in order *)
+  assert_equal ~printer:string_of_int 5 (List.length p.CI.funs);
+  assert_equal [ 0; 1; 2; 3; 4 ] (List.map (fun f -> f.CI.id) p.CI.funs);
+  (* the innermost fun captures y, f and g, in order of first use *)
+  let f0 = List.hd p.CI.funs in
+  assert_equal ~printer:(String.concat ", ") [ "y"; "f"; "g" ]
+    (List.map (fun (x, _) -> string_of_symbol x) f0.CI.env)
+
+let test_cc_is_repeatable _ =
+  (* convert_program resets its counter: converting twice gives the same text *)
+  let s = "let f = fun (x : int) -> x in f 1" in
+  assert_equal ~printer:(fun s -> s) (cc s) (cc s)
+
 let suite =
   "llang parser suite"
   >::: [
@@ -597,6 +685,12 @@ let suite =
          "types of functions" >:: test_types_of_functions;
          "function type errors have clear messages" >:: test_function_type_errors;
          "identifiers can contain underscores" >:: test_lexer_identifiers_with_underscores;
+         "closure conversion: free variables" >:: test_free_vars;
+         "closure conversion: curried_add" >:: test_cc_curried_add;
+         "closure conversion: nested_capture" >:: test_cc_nested_capture;
+         "closure conversion: static scoping" >:: test_cc_static_scoping;
+         "closure conversion: every fun is hoisted" >:: test_cc_hoists_every_fun;
+         "closure conversion: repeatable" >:: test_cc_is_repeatable;
        ]
 
 let () = run_test_tt_main suite

@@ -17,4 +17,6 @@
           llvm_utils
           environment
           symbols
+          closure_ir
+          closure_conv
           ))
