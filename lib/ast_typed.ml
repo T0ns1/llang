@@ -13,6 +13,7 @@ type ast_typed =
   | UnOp of Ast.un_op * ast_typed * l_type
   | Fun of symbol * l_type * ast_typed * l_type
   | App of ast_typed * ast_typed * l_type
+  | LetRec of (symbol * symbol * l_type * l_type * ast_typed) list * ast_typed * l_type
 
 let type_of = function
   | Num _ -> TInt
@@ -24,6 +25,7 @@ let type_of = function
   | UnOp (_, _, t) -> t
   | Fun (_, _, _, t) -> t
   | App (_, _, t) -> t
+  | LetRec (_, _, t) -> t
 
 
 

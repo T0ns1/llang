@@ -575,6 +575,84 @@ let test_cc_is_repeatable _ =
   let s = "let f = fun (x : int) -> x in f 1" in
   assert_equal ~printer:(fun s -> s) (cc s) (cc s)
 
+(* ---------- E7: recursive definitions ---------- *)
+
+let fact_src = "let rec fact = fun (n : int) : int -> if n == 0 then 1 else n * fact (n - 1) in fact 5"
+let even_odd_src =
+  "let rec even = fun (n : int) : bool -> if n == 0 then true else odd (n - 1) \
+   and odd = fun (n : int) : bool -> if n == 0 then false else even (n - 1) in even 7"
+
+let test_e7_parses _ =
+  (* -p prints valid L, and it parses back to the same text *)
+  let round_trip s =
+    let once = unparse_ast (parse_string s) in
+    assert_equal ~msg:s ~printer:Fun.id once (unparse_ast (parse_string once)) in
+  assert_equal ~printer:Fun.id
+    "(let rec f = fun (n : int) : int -> n in (f 1))"
+    (unparse_ast (parse_string "let rec f = fun (n : int) : int -> n in f 1"));
+  (match parse_string even_odd_src with
+   | LetRec (defs, _) -> assert_equal ~printer:string_of_int 2 (List.length defs)
+   | _ -> assert_failure "expected a LetRec");
+  round_trip even_odd_src;
+  (* a function return type must be parenthesised, also when printed *)
+  round_trip "let rec f = fun (n : int) : (int -> int) -> fun (x : int) -> x in f 1 2";
+  assert_parse_error "let rec f = fun (n : int) : int -> int -> fun (x : int) -> x in f";
+  (* the return type is required *)
+  assert_parse_error "let rec f = fun (n : int) -> n in f 1"
+
+let test_e7_types _ =
+  List.iter
+    (fun (s, t) -> assert_equal ~msg:s ~printer:string_of_btype t (type_s s))
+    [ (fact_src, TInt);
+      (even_odd_src, TBool);
+      ("let rec f = fun (n : int) : int -> n in f", TArrow (TInt, TInt));
+      ("let rec f = fun (n : int) : (int -> int) -> fun (x : int) -> x + n in f 1",
+       TArrow (TInt, TInt)) ];
+  (* the body must have the annotated return type *)
+  assert_type_error "Type mismatch for function f: expected bool, found int"
+    "let rec f = fun (n : int) : bool -> n + 1 in f 3";
+  (* the names are visible in the bodies and in e2, but not outside *)
+  assert_type_error "Unbound identifier: f"
+    "(let rec f = fun (n : int) : int -> n in 1) + f 1"
+
+let test_e7_eval _ =
+  assert_equal (Int 120) (eval_s fact_src);
+  assert_equal (Bool false) (eval_s even_odd_src);
+  (* static scoping: g keeps the recursive f, not the later f *)
+  assert_equal (Int 7)
+    (eval_s "let rec f = fun (n : int) : int -> if n == 0 then 7 else f (n - 1) in \
+             let g = f in let f = fun (n : int) -> 100 in g 3")
+
+let test_e7_free_vars _ =
+  let check expected lets body =
+    assert_equal ~msg:body ~printer:(String.concat ", ") expected (fv lets body) in
+  (* the names of the group are bound by the let rec; outer variables are free *)
+  check [ "step" ] [ ("step", "1") ]
+    "let rec count = fun (n : int) : int -> if n <= 0 then 0 else 1 + count (n - step) in count";
+  check [] [] even_odd_src
+
+let test_e7_closure_conversion _ =
+  assert_equal ~printer:(fun s -> s)
+    "f_0(env {step : int, count : int -> int}, n : int) : int =\n\
+    \  (if (n <= 0) then 0 else (1 + (count (n - step))))\n\
+     main =\n\
+    \  (let step = 3 in (let rec count = closure(f_0) sharing [step] in (count 10)))\n"
+    (cc "let step = 3 in let rec count = fun (n : int) : int -> \
+         if n <= 0 then 0 else 1 + count (n - step) in count 10");
+  (* mutually recursive functions share one environment *)
+  let out = cc even_odd_src in
+  assert_bool out (contains_substring out "f_0(env {even : int -> bool, odd : int -> bool}");
+  assert_bool out (contains_substring out "f_1(env {even : int -> bool, odd : int -> bool}")
+
+let test_e7_ir_builds_the_cycle _ =
+  (* env = malloc; record = malloc; record.env = env; env.fact = record *)
+  List.iter (assert_ir_contains fact_src)
+    [ "%12 = call ptr @malloc(i64 8)";
+      "%13 = call ptr @malloc(i64 16)";
+      "store ptr %12, ptr %15";
+      "%16 = getelementptr { ptr }, ptr %12, i32 0, i32 0";
+      "store ptr %13, ptr %16" ]
+
 let suite =
   "llang parser suite"
   >::: [
@@ -691,6 +769,12 @@ let suite =
          "closure conversion: static scoping" >:: test_cc_static_scoping;
          "closure conversion: every fun is hoisted" >:: test_cc_hoists_every_fun;
          "closure conversion: repeatable" >:: test_cc_is_repeatable;
+         "E7: parsing and printing let rec" >:: test_e7_parses;
+         "E7: typing let rec" >:: test_e7_types;
+         "E7: evaluating let rec" >:: test_e7_eval;
+         "E7: free variables of let rec" >:: test_e7_free_vars;
+         "E7: closure conversion shares one env" >:: test_e7_closure_conversion;
+         "E7: the IR builds the cycle" >:: test_e7_ir_builds_the_cycle;
        ]
 
 let () = run_test_tt_main suite

@@ -69,3 +69,14 @@ let rec unparse_ast = function
   | Fun (sym, t, e) -> ("(fun (" ^ string_of_symbol sym ^ " : " ^ string_of_btype t ^ ") -> " ^ unparse_ast e ^ ")")
 
   | App (e1, e2) -> ("(" ^ unparse_ast e1 ^ " " ^ unparse_ast e2 ^ ")")
+
+  | LetRec (defs, e) ->
+    (* The return type is a [base] in the grammar, so a function type must be
+       parenthesised: ": (int -> int) ->", not ": int -> int ->". *)
+    let string_of_ret = function
+      | TArrow _ as t -> "(" ^ string_of_btype t ^ ")"
+      | t -> string_of_btype t in
+    let defs_str = List.map (fun (f, x, t1, t2, body) ->
+      string_of_symbol f ^ " = fun (" ^ string_of_symbol x ^ " : " ^ string_of_btype t1 ^ ") : " ^ string_of_ret t2 ^ " -> " ^ unparse_ast body
+    ) defs in
+    "(let rec " ^ String.concat " and " defs_str ^ " in " ^ unparse_ast e ^ ")"

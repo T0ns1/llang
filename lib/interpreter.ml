@@ -6,7 +6,7 @@ open Parser_utils
 type value = 
   | Int of int
   | Bool of bool
-  | Closure of symbol * ast * value env
+  | Closure of symbol * ast * value env ref
 
 (* Integers are 32-bit: [wrap32 n] keeps the low 32 bits of [n],
    sign-extended, as the hardware does on overflow. Operands are always
@@ -67,15 +67,21 @@ let rec eval env = function
     let v1 = eval env e1 in
     if bool_from_value v1 then eval env e2 else eval env e3
 
-  | Fun (id, _, e) -> Closure (id, e, env)
+  | Fun (id, _, e) -> Closure (id, e, ref env)
 
   
+  | LetRec (defs, e) ->
+  let cells = List.map (fun (f, x, _, _, body) -> (f, x, body, ref empty)) defs in
+  let env' = List.fold_left (fun acc (f, x, body, cell) -> add_binding f (Closure (x, body, cell)) acc) (begin_scope env) cells in
+  List.iter (fun (_, _, _, cell) -> cell := env') cells;
+  eval env' e
+
   | App (e1, e2) -> 
     let v1 = eval env e1 in
     let v2 = eval env e2 in
     match v1 with
     | Closure (id, e, closure_env) ->
-      let new_env = add_binding id v2 (begin_scope closure_env) in
+      let new_env = add_binding id v2 (begin_scope !closure_env) in
       eval new_env e
     | _ -> failwith "Expected a closure"
 

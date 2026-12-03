@@ -13,6 +13,7 @@ open Symbols
 %token IF THEN ELSE
 %token <string> ID
 %token LET ASSIGN IN
+%token REC ANDDEF
 %token FUN ARROW
 %token TINT TBOOL COLON
 
@@ -24,10 +25,19 @@ main:
   cond EOF                  { $1 }
 
 cond:
-  | disj                                       { $1 }
-  | LET ID ASSIGN cond IN cond                 { Let ((new_symbol $2), $4, $6) }
-  | IF cond THEN cond ELSE cond                { If ($2, $4, $6) }
+  | disj                                        { $1 }
+  | LET REC rec_defs IN cond                    { LetRec ($3, $5) } 
+  | LET ID ASSIGN cond IN cond                  { Let ((new_symbol $2), $4, $6) }
+  | IF cond THEN cond ELSE cond                 { If ($2, $4, $6) }
   | FUN LPAREN ID COLON arrow RPAREN ARROW cond { Fun ((new_symbol $3), $5, $8) } 
+
+rec_defs:                       
+  | rec_def                                     { [$1] }
+  | rec_def ANDDEF rec_defs                     { $1 :: $3 }
+
+rec_def:
+  | ID ASSIGN FUN LPAREN ID COLON arrow RPAREN COLON base ARROW cond 
+    { ((new_symbol $1), (new_symbol $5), $7, $10, $12) }
 
 disj:
   | disj OR conj            { BinOp (Or, $1, $3) }

@@ -13,6 +13,10 @@ type cexp =
   | MakeClosure of int * (symbol * Ast.l_type) list * Ast.l_type
       (* hoisted function id, variables to capture, the closure's type *)
   | Apply of cexp * cexp * Ast.l_type   (* call a closure with an argument *)
+  | LetRec of (symbol * int * Ast.l_type) list * (symbol * Ast.l_type) list * cexp * Ast.l_type
+      (* E7: each function (name, hoisted id, type); the shared variables,
+         which come first in the ONE environment the whole group shares,
+         followed by the functions' own closures; the body; its type *)
 
 let type_of = function
   | Num _ -> Ast.TInt
@@ -24,6 +28,7 @@ let type_of = function
   | Let (_, _, _, t) -> t
   | MakeClosure (_, _, t) -> t
   | Apply (_, _, t) -> t
+  | LetRec (_, _, _, t) -> t
 
 type fundef = {
   id : int;                             (* f_0, f_1, ... *)
@@ -57,6 +62,12 @@ let rec string_of_cexp = function
       "closure(f_" ^ string_of_int id ^ ", ["
       ^ String.concat ", " (List.map (fun (x, _) -> string_of_symbol x) env) ^ "])"
   | Apply (f, a, _) -> "(" ^ string_of_cexp f ^ " " ^ string_of_cexp a ^ ")"
+  | LetRec (funs, shared, e, _) ->
+      "(let rec "
+      ^ String.concat " and "
+          (List.map (fun (f, id, _) -> string_of_symbol f ^ " = closure(f_" ^ string_of_int id ^ ")") funs)
+      ^ " sharing [" ^ String.concat ", " (List.map (fun (x, _) -> string_of_symbol x) shared) ^ "]"
+      ^ " in " ^ string_of_cexp e ^ ")"
 
 let string_of_fundef f =
   "f_" ^ string_of_int f.id

@@ -1,0 +1,4 @@
+let rec f = fun (n : int) : int -> if n == 0 then 7 else f (n - 1) in
+let g = f in
+let f = fun (n : int) -> 100 in
+g 3

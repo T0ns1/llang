@@ -1,0 +1,4 @@
+let rec a = fun (n : int) : int -> if n <= 0 then 0 else 1 + b (n - 1)
+    and b = fun (n : int) : int -> if n <= 0 then 0 else 10 + c (n - 1)
+    and c = fun (n : int) : int -> if n <= 0 then 0 else 100 + a (n - 1)
+in a 5

@@ -10,7 +10,19 @@ let union a b =
 let remove x l =
   List.filter (fun (y, _) -> y <> x) l
 
-let rec free_vars = function
+(* [remove_names names l]: [l] without the variables named in [names]. *)
+let remove_names names l =
+  List.filter (fun (y, _) -> not (List.mem y names)) l
+
+(* E7: the free variables of the definitions of a [let rec] group, each one
+   without its own parameter, all together. The names of the group are still
+   in it; the callers decide what to do with them. *)
+let rec free_vars_defs defs =
+  List.fold_left
+    (fun acc (_, x, _, _, body) -> union acc (remove x (free_vars body)))
+    [] defs
+
+and free_vars = function
   | Num _ | Bool _ -> []
   | Id (x, t) -> [ (x, t) ]
   | BinOp (_, e1, e2, _) -> union (free_vars e1) (free_vars e2)
@@ -18,6 +30,10 @@ let rec free_vars = function
   | If (c, a, b, _) -> union (free_vars c) (union (free_vars a) (free_vars b))
   | App (e1, e2, _) -> union (free_vars e1) (free_vars e2)
   | Let (x, e1, e2, _) -> union (free_vars e1) (remove x (free_vars e2))
+  | LetRec (defs, e, _) ->
+      (* the names f_i are bound by the let rec, so they are not free in it *)
+      let names = List.map (fun (f, _, _, _, _) -> f) defs in
+      remove_names names (union (free_vars_defs defs) (free_vars e))
   | Fun (x, _, body, _) -> remove x (free_vars body)
 
 (* ---------- Conversion ---------- *)
@@ -54,6 +70,27 @@ let rec convert e =
       let id = new_fun_id () in
       hoisted := { C.id; param = (x, tx); env; body = body'; ret = type_of body } :: !hoisted;
       C.MakeClosure (id, env, t)
+  | LetRec (defs, e2, t) ->
+      (* E7. The whole group shares ONE environment, laid out as
+           shared @ [f_1; ...; f_n]
+         where [shared] is what the definitions use from outside, and the
+         f_i are the group's own closures (filled in by the compiler after
+         they are created: that is the cycle). *)
+      let names = List.map (fun (f, _, _, _, _) -> f) defs in
+      let shared = remove_names names (free_vars_defs defs) in
+      let env =
+        shared @ List.map (fun (f, _, tx, tr, _) -> (f, Ast.TArrow (tx, tr))) defs in
+      let funs =
+        List.map
+          (fun (f, x, tx, tr, body) ->
+            let body' = convert body in
+            let id = new_fun_id () in
+            hoisted := { C.id; param = (x, tx); env; body = body'; ret = tr } :: !hoisted;
+            (f, id, Ast.TArrow (tx, tr)))
+          defs
+      in
+      let e2' = convert e2 in
+      C.LetRec (funs, shared, e2', t)
   | App (f, arg, t) ->
       let f' = convert f in
       let arg' = convert arg in

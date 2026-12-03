@@ -35,6 +35,8 @@ rule read = parse
   | "!="                     { NE }
 
   | "let"                    { LET }
+  | "rec"                    { REC }
+  | "and"                     { ANDDEF }
   | "="                      { ASSIGN }
   | "in"                     { IN }
 

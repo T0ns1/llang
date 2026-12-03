@@ -190,6 +190,61 @@ let rec compile_program env l0 b0 = function
       in
       (Register ret, l2, b2 @ instrs, bs1 @ bs2)
 
+  | LetRec (funs, shared, e, _) ->
+      (* E7. The environment layout is [shared @ funs]: one struct, shared by
+         every function of the group. Registers are allocated in the same
+         order as their instructions appear in the output. *)
+      let field_types =
+        List.map (fun (_, t) -> llvm_type_of t) shared
+        @ List.map (fun _ -> Ptr) funs in
+      let n_shared = List.length shared in
+      (* 1. malloc the shared environment, and store the shared variables *)
+      let env_reg = new_reg () in
+      let shared_stores =
+        List.concat
+          (List.mapi
+             (fun i (x, t) ->
+               let addr = new_reg () in
+               [ Gep (addr, field_types, Register env_reg, i);
+                 Store (llvm_type_of t, lookup x env, Register addr) ])
+             shared)
+      in
+      let env_code = Malloc (env_reg, 8 * List.length field_types) :: shared_stores in
+      (* 2. one closure record per function: { @f_id, the shared env } *)
+      let records =
+        List.map
+          (fun (_, id, _) ->
+            let clo = new_reg () in
+            let code_addr = new_reg () in
+            let env_addr = new_reg () in
+            (clo,
+             [ Malloc (clo, 16);
+               Gep (code_addr, closure_record, Register clo, 0);
+               Store (Ptr, Global (fun_name id), Register code_addr);
+               Gep (env_addr, closure_record, Register clo, 1);
+               Store (Ptr, Register env_reg, Register env_addr) ]))
+          funs
+      in
+      (* 3. THE CYCLE: store each closure record into its own field of the
+         environment, which that same record points to *)
+      let cycle_code =
+        List.concat
+          (List.mapi
+             (fun j (clo, _) ->
+               let addr = new_reg () in
+               [ Gep (addr, field_types, Register env_reg, n_shared + j);
+                 Store (Ptr, Register clo, Register addr) ])
+             records)
+      in
+      (* 4. bind each name to its closure record, then compile the body *)
+      let new_env =
+        List.fold_left2
+          (fun env (f, _, _) (clo, _) -> add_binding f (Register clo) env)
+          (begin_scope env) funs records
+      in
+      let code = env_code @ List.concat_map snd records @ cycle_code in
+      compile_program new_env l0 (b0 @ code) e
+
 
 
 and 

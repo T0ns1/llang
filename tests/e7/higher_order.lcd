@@ -1,0 +1,3 @@
+let rec apply_n = fun (f : int -> int) : (int -> int) ->
+  fun (n : int) -> if n == 0 then 0 else f (apply_n f (n - 1))
+in apply_n (fun (x : int) -> x + 2) 5

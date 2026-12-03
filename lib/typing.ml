@@ -66,6 +66,15 @@ let rec type_synth env = function
       let et = type_synth new_env e in
       Ast_typed.Fun (s, t, et, TArrow(t, type_of et))
 
+  | Ast.LetRec (defs, e) ->
+  let env_f = List.fold_left (fun acc (f, _, t_arg, t_ret, _) -> add_binding f (TArrow(t_arg, t_ret)) acc) (begin_scope env) defs in
+  let tdefs = List.map (fun (f, x, tx, tr, body) ->
+      let tb = type_synth (add_binding x tx (begin_scope env_f)) body in
+      if type_of tb <> tr then failwith ("Type mismatch for function " ^ Symbols.string_of_symbol f ^ ": expected " ^ Parser_utils.string_of_btype tr ^ ", found " ^ Parser_utils.string_of_btype (type_of tb));
+      (f, x, tx, tr, tb)) defs in
+  let te = type_synth env_f e in
+  Ast_typed.LetRec (tdefs, te, type_of te)
+
   | Ast.App (e1, e2) -> 
     let et1 = type_synth env e1 in
     let et2 = type_synth env e2 in
