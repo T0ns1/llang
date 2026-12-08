@@ -1,0 +1,3 @@
+let mul = fun (a : int) -> fun (b : int) -> a * b in
+let double = mul 2 in
+double (double (double 1))

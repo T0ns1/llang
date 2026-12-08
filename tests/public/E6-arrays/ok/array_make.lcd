@@ -1,0 +1,2 @@
+let a = array(4, 7) in
+a.(0) + a.(3) + length a

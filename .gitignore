@@ -36,3 +36,8 @@ dune.lock/
 output*.ll
 output
 o99
+
+# ---- LaTeX build files ----
+report/*.aux
+report/*.log
+report/*.toc

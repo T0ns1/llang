@@ -1,0 +1,6 @@
+let safe_div = fun (a : int) -> fun (b : int) ->
+  if b == 0 then <None = ()> as <Some : int, None : unit>
+  else <Some = a / b> as <Some : int, None : unit> in
+match safe_div 10 0 with
+| <Some x> -> x
+| <None u> -> -1

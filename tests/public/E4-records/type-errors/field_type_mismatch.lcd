@@ -1,0 +1,2 @@
+let r = { x = true } in
+r.x + 1

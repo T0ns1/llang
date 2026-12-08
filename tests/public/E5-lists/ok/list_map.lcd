@@ -1,0 +1,11 @@
+let rec map = fun (f : int -> int) : (list int -> list int) -> fun (l : list int) ->
+  match l with
+  | [] -> ([] : list int)
+  | x :: xs -> f x :: map f xs
+in
+let rec sum = fun (l : list int) : int ->
+  match l with
+  | [] -> 0
+  | x :: xs -> x + sum xs
+in
+sum (map (fun (x : int) -> x * x) [1, 2, 3])

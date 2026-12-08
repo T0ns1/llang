@@ -1,0 +1,3 @@
+let sq = fun (x : int) -> x * x in
+let sum_sq = fun (a : int) -> fun (b : int) -> sq a + sq b in
+sum_sq 3 4

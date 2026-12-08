@@ -1,0 +1,6 @@
+let mk = fun (start : int) ->
+  let c = new start in
+  { incr = fun (u : unit) -> c := !c + 1, get = fun (u : unit) -> !c } in
+let o = mk 10 in
+o.incr (); o.incr ();
+o.get ()

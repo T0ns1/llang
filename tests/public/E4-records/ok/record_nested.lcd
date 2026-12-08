@@ -1,0 +1,2 @@
+let r = { a = 1, inner = { b = 2, c = 3 } } in
+r.a + r.inner.b * r.inner.c

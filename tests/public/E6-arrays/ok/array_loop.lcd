@@ -1,0 +1,4 @@
+let a = array(5, 0) in
+let i = new 0 in
+while !i < 5 do a.(!i) <- !i * !i; i := !i + 1 end;
+a.(4) + length a

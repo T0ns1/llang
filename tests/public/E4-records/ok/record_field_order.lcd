@@ -1,0 +1,2 @@
+let f = fun (p : {x : int, y : int}) -> p.x - p.y in
+f { y = 1, x = 10 }

@@ -1,0 +1,3 @@
+let p = (10, 20) in
+let f = fun (x : int) -> x + fst p + snd p in
+f 1

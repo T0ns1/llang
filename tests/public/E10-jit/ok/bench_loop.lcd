@@ -1,0 +1,5 @@
+let m = fun (x : int) -> x - x / 7 * 7 in
+let i = new 0 in
+let s = new 0 in
+while !i < 300000 do s := !s + m !i; i := !i + 1 end;
+!s

@@ -1,0 +1,9 @@
+let l = new [4, 5, 6] in
+let s = new 0 in
+let go = new true in
+while !go do
+  (match !l with
+   | [] -> go := false
+   | x :: xs -> s := !s + x; l := xs)
+end;
+!s

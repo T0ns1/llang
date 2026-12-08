@@ -1,0 +1,2 @@
+let choose : bool -> int -> int = fun b -> if b then fun x -> x + 1 else fun x -> x - 1 in
+choose false 10

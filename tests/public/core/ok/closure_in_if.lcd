@@ -1,0 +1,3 @@
+let k = 3 in
+let f = if k > 2 then fun (x : int) -> x * k else fun (x : int) -> x + k in
+f 5

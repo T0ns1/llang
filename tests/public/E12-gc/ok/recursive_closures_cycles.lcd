@@ -1,0 +1,5 @@
+let rec go = fun (lo : int) : (int -> int) -> fun (hi : int) ->
+  if hi - lo == 1 then
+    (let rec count = fun (n : int) : int -> if n == 0 then 1 else count (n - 1) in count 3)
+  else let mid = (lo + hi) / 2 in go lo mid + go mid hi
+in go 0 50000

@@ -1,0 +1,3 @@
+let unused = 12345 * 678 in
+let f = fun (x : int) -> x in
+7

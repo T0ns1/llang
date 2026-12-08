@@ -1,0 +1,5 @@
+let f = fun (x : int) ->
+  let y = x * x in
+  let z = y + x in
+  z - 1
+in f 4

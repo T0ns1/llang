@@ -1,0 +1,1 @@
+fun (f : int -> int) -> f 0

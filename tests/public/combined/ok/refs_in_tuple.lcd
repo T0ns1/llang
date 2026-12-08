@@ -1,0 +1,4 @@
+let p = (new 1, new 2) in
+let (a, b) = p in
+a := !b + 10;
+!(fst p)

@@ -1,0 +1,1 @@
+(let rec f = fun (n : int) : int -> n in f 1) + f 2

@@ -1,0 +1,6 @@
+let area = fun (s : <Circle : int, Rect : int * int>) ->
+  match s with
+  | <Circle r> -> 3 * r * r
+  | <Rect wh> -> fst wh * snd wh
+in
+area (<Circle = 2> as <Circle : int, Rect : int * int>) + area (<Rect = (3, 4)> as <Circle : int, Rect : int * int>)

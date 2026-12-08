@@ -1,0 +1,2 @@
+let f : int -> int = let k = 2 in fun x -> x * k in
+f 21

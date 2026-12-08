@@ -1,0 +1,3 @@
+let flip = fun (f : int -> int -> int) -> fun (x : int) -> fun (y : int) -> f y x in
+let sub = fun (a : int) -> fun (b : int) -> a - b in
+flip sub 1 10

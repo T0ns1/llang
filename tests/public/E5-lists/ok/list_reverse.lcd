@@ -1,0 +1,11 @@
+let rec rev = fun (l : list int) : (list int -> list int) -> fun (acc : list int) ->
+  match l with
+  | [] -> acc
+  | x :: xs -> rev xs (x :: acc)
+in
+let rec digits = fun (l : list int) : (int -> int) -> fun (n : int) ->
+  match l with
+  | [] -> n
+  | x :: xs -> digits xs (n * 10 + x)
+in
+digits (rev [1, 2, 3] ([] : list int)) 0

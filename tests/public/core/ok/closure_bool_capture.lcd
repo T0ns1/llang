@@ -1,0 +1,3 @@
+let flag = 3 > 2 in
+let choose = fun (a : int) -> fun (b : int) -> if flag then a else b in
+choose 1 2

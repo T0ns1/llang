@@ -1,0 +1,1 @@
+(fun (p : int * int) -> fst p) (1, true)

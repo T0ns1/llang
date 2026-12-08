@@ -1,0 +1,2 @@
+let rec f = fun (n : int) : bool -> if n == 0 then 0 else f (n - 1) in
+f 3

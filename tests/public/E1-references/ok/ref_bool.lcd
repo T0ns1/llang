@@ -1,0 +1,4 @@
+let flag = new false in
+let toggle = fun (u : unit) -> flag := not !flag in
+toggle (); toggle (); toggle ();
+!flag

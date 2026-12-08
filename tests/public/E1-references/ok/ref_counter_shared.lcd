@@ -1,0 +1,5 @@
+let c = new 0 in
+let inc = fun (u : unit) -> c := !c + 1 in
+let get = fun (u : unit) -> !c in
+inc (); inc (); inc ();
+get ()

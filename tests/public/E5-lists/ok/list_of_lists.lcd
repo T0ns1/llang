@@ -1,0 +1,7 @@
+let rec len = fun (l : list int) : int ->
+  match l with [] -> 0 | x :: xs -> 1 + len xs
+in
+let rec total = fun (ls : list (list int)) : int ->
+  match ls with [] -> 0 | l :: rest -> len l + total rest
+in
+total [[1, 2], ([] : list int), [3]]

@@ -1,0 +1,3 @@
+let divmod = fun (a : int) -> fun (b : int) -> (a / b, a - (a / b) * b) in
+let (q, r) = divmod 17 5 in
+q * 10 + r

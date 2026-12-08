@@ -1,0 +1,2 @@
+let f = fun (x : int) -> fun (y : bool) -> x in
+f 1 2

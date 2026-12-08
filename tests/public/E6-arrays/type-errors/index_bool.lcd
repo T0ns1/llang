@@ -1,0 +1,2 @@
+let a = array(2, 0) in
+a.(true)

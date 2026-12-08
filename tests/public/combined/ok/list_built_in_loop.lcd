@@ -1,0 +1,9 @@
+let l = new ([] : list int) in
+let i = new 0 in
+while !i < 5 do l := !i :: !l; i := !i + 1 end;
+let go = new true in
+while !go do
+  (match !l with
+   | [] -> go := false
+   | x :: xs -> println x; l := xs)
+end

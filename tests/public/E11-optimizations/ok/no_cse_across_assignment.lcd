@@ -1,0 +1,5 @@
+let r = new 1 in
+let a = !r in
+r := 2;
+let b = !r in
+a * 10 + b

@@ -1,0 +1,3 @@
+let p = (2, true, fun (x : int) -> x * 10) in
+let (n, b, f) = p in
+if b then f n else 0

@@ -1,0 +1,4 @@
+let make = fun (base : int) ->
+  let rec down = fun (n : int) : int -> if n == 0 then base else down (n - 1) in
+  down
+in (make 7) 100

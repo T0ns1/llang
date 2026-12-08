@@ -1,0 +1,345 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{mathpartir}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=*}
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{0pt}
+
+\lstset{basicstyle=\ttfamily\footnotesize,columns=fullflexible,keepspaces=true,
+  frame=single,framerule=0.3pt,rulecolor=\color{gray},xleftmargin=2pt,xrightmargin=2pt,
+  aboveskip=4pt,belowskip=4pt,showstringspaces=false,
+  commentstyle=\color{gray},morecomment=[l]{;}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\ty}[3]{#1 \vdash #2 : #3}
+\newcommand{\ev}[3]{#1 \vdash #2 \Downarrow #3}
+
+\title{\textbf{llang}: an interpreter, type checker and LLVM compiler for L\\[2pt]
+\large Language and Compiler Design 2026/27 --- Project report}
+\author{[Name] \quad (student no. [number])}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+%=====================================================================
+\section{Summary}
+
+\begin{tabular}{@{}lp{0.78\textwidth}@{}}
+Implementation language & OCaml (Dune, ocamllex, ocamlyacc), single-student group\\
+Target & LLVM IR (text), compiled by \code{clang}; no C runtime (only \code{malloc}, \code{printf}, \code{dprintf}, \code{exit})\\
+Core & C1 short-circuit \code{\&\&}/\code{||}, C2 closure conversion, C3 closure code generation, C4 end to end\\
+Extensions & E7 recursive definitions (3), E4 records (3), E5 lists (3) --- total value 9\\
+\end{tabular}
+
+\textbf{What works.} The whole core and the three extensions work end to end: parser, type checker, interpreter, closure conversion and LLVM code generation, and they work together (records of closures, closures capturing records and lists, lists of records, recursive functions over lists, mutually recursive functions). All the course's public tests for the core and our features pass (116 of 116) with the type checker, the interpreter and compiled code; so do our own 117 test programs, in both the interpreter and the compiler (234 runs), and 116 unit tests (Section~\ref{sec:eval}).
+
+\textbf{What does not / limitations.} Memory is never freed (no GC; allowed by the spec). Very deep recursion overflows the native stack in compiled code (e.g.\ summing $10^6$ numbers recursively segfaults), since we do not do tail calls. Records and lists cannot be compared with \code{==}. \code{match} has exactly the two list patterns \code{[]} and \code{x :: xs} (no nested patterns).
+
+%=====================================================================
+\section{Language definition}
+
+\subsection{Grammar}
+\vspace{-4pt}
+\begin{align*}
+T ::={} & \code{int} \mid \code{bool} \mid T \to T \mid \{\, l_1 : T_1, \dots, l_n : T_n \,\} \mid \code{list}\ T\\
+e ::={} & n \mid \code{true} \mid \code{false} \mid x \mid e \oplus e \mid \code{-}e \mid \code{not}\ e
+  \mid \code{let}\ x = e\ \code{in}\ e \mid \code{if}\ e\ \code{then}\ e\ \code{else}\ e\\
+ \mid{} & \code{fun}\ (x : T) \to e \mid e\ e \mid (e)
+  \mid \code{let rec}\ f_1 = \code{fun}\ (x_1 : T_1) : R_1 \to e_1\ \code{and} \dots \code{and}\ f_n = \dots\ \code{in}\ e \quad \text{(E7)}\\
+ \mid{} & \{\, l_1 = e_1, \dots, l_n = e_n \,\} \mid e.l \quad \text{(E4)}\\
+ \mid{} & \code{[]} \mid e :: e \mid [e_1, \dots, e_n] \mid \code{match}\ e\ \code{with}\ \code{[]} \to e \mid x :: x_s \to e \mid (e : T) \quad \text{(E5)}
+\end{align*}
+with $\oplus \in \{\code{+ - * / \% == != < <= > >= \&\& ||}\}$. Precedence, loosest to tightest:
+\code{||}, \code{\&\&}, comparisons (non-associative), \code{::} (right), \code{+ -}, \code{* / \%}, unary \code{-}, application and \code{not} (left), \code{.l} (postfix, left).
+\code{let}, \code{fun}, \code{if}, \code{match} and \code{let rec} extend as far right as possible; \code{->} on types is right-associative.
+In the ocamlyacc grammar each level is one non-terminal
+(\code{cond} $\to$ \code{disj} $\to$ \code{conj} $\to$ \code{comp} $\to$ \code{cons} $\to$ \code{expr} $\to$ \code{term} $\to$ \code{unary} $\to$ \code{call} $\to$ \code{factor}),
+left recursion giving left associativity; the grammar has no conflicts.
+$[e_1,\dots,e_n]$ is desugared by the parser into $e_1 :: \dots :: e_n :: \code{[]}$.
+
+\subsection{Typing rules}
+$\Gamma$ maps variables to types; record types are kept \emph{sorted by label}, so two record types are equal iff they have the same labels and field types, whatever the order in which they were written.
+\begin{mathpar}
+\inferrule{ }{\ty{\Gamma}{n}{\code{int}}} \and
+\inferrule{b \in \{\code{true},\code{false}\}}{\ty{\Gamma}{b}{\code{bool}}} \and
+\inferrule{\Gamma(x) = T}{\ty{\Gamma}{x}{T}} \and
+\inferrule{\ty{\Gamma}{e_1}{\code{int}} \\ \ty{\Gamma}{e_2}{\code{int}} \\ \oplus \in \{+,-,*,/,\%\}}{\ty{\Gamma}{e_1 \oplus e_2}{\code{int}}} \and
+\inferrule{\ty{\Gamma}{e_1}{\code{int}} \\ \ty{\Gamma}{e_2}{\code{int}} \\ \oplus \in \{<,\le,>,\ge\}}{\ty{\Gamma}{e_1 \oplus e_2}{\code{bool}}} \and
+\inferrule{\ty{\Gamma}{e_1}{T} \\ \ty{\Gamma}{e_2}{T} \\ T \in \{\code{int},\code{bool}\}}{\ty{\Gamma}{e_1 \code{==} e_2}{\code{bool}}}\ (\text{same for } \code{!=}) \and
+\inferrule{\ty{\Gamma}{e_1}{\code{bool}} \\ \ty{\Gamma}{e_2}{\code{bool}}}{\ty{\Gamma}{e_1 \,\code{\&\&}\, e_2}{\code{bool}}}\ (\text{same for } \code{||}) \and
+\inferrule{\ty{\Gamma}{e}{\code{int}}}{\ty{\Gamma}{\code{-}e}{\code{int}}} \and
+\inferrule{\ty{\Gamma}{e}{\code{bool}}}{\ty{\Gamma}{\code{not}\ e}{\code{bool}}} \and
+\inferrule{\ty{\Gamma}{e_1}{T_1} \\ \ty{\Gamma, x : T_1}{e_2}{T_2}}{\ty{\Gamma}{\code{let}\ x = e_1\ \code{in}\ e_2}{T_2}} \and
+\inferrule{\ty{\Gamma}{e_1}{\code{bool}} \\ \ty{\Gamma}{e_2}{T} \\ \ty{\Gamma}{e_3}{T}}{\ty{\Gamma}{\code{if}\ e_1\ \code{then}\ e_2\ \code{else}\ e_3}{T}} \and
+\inferrule{\ty{\Gamma, x : T}{e}{R}}{\ty{\Gamma}{\code{fun}\ (x : T) \to e}{T \to R}} \and
+\inferrule{\ty{\Gamma}{e_1}{T \to R} \\ \ty{\Gamma}{e_2}{T}}{\ty{\Gamma}{e_1\ e_2}{R}}
+\end{mathpar}
+The rules for E7, E4 and E5 are given in their sections.
+
+\subsection{Evaluation rules}
+Big-step, environment-based: $E \vdash e \Downarrow v$, where values are $v ::= n \mid b \mid \langle x, e, E\rangle$ (closures), plus records and lists in the extensions. A runtime error (division or modulo by zero) aborts.
+\begin{mathpar}
+\inferrule{ }{\ev{E}{n}{n}} \and
+\inferrule{E(x) = v}{\ev{E}{x}{v}} \and
+\inferrule{\ev{E}{e_1}{n_1} \\ \ev{E}{e_2}{n_2} \\ n_2 \ne 0}{\ev{E}{e_1 / e_2}{\mathrm{trunc}(n_1 / n_2)}} \and
+\inferrule{\ev{E}{e_1}{\code{false}}}{\ev{E}{e_1 \,\code{\&\&}\, e_2}{\code{false}}} \and
+\inferrule{\ev{E}{e_1}{\code{true}} \\ \ev{E}{e_2}{v}}{\ev{E}{e_1 \,\code{\&\&}\, e_2}{v}} \and
+\inferrule{\ev{E}{e_1}{\code{true}}}{\ev{E}{e_1 \,\code{||}\, e_2}{\code{true}}} \and
+\inferrule{\ev{E}{e_1}{\code{false}} \\ \ev{E}{e_2}{v}}{\ev{E}{e_1 \,\code{||}\, e_2}{v}} \and
+\inferrule{\ev{E}{e_1}{v_1} \\ \ev{E[x \mapsto v_1]}{e_2}{v}}{\ev{E}{\code{let}\ x = e_1\ \code{in}\ e_2}{v}} \and
+\inferrule{\ev{E}{e_1}{\code{true}} \\ \ev{E}{e_2}{v}}{\ev{E}{\code{if}\ e_1\ \code{then}\ e_2\ \code{else}\ e_3}{v}}\ (\text{symmetric for } \code{false}) \and
+\inferrule{ }{\ev{E}{\code{fun}\ (x:T) \to e}{\langle x, e, E \rangle}} \and
+\inferrule{\ev{E}{e_1}{\langle x, e, E' \rangle} \\ \ev{E}{e_2}{v_2} \\ \ev{E'[x \mapsto v_2]}{e}{v}}{\ev{E}{e_1\ e_2}{v}}
+\end{mathpar}
+The other arithmetic and comparison operators evaluate both operands and apply the operator on 32-bit integers (wrapping on overflow; $\mathrm{trunc}$ rounds toward zero). The application rule uses the closure's environment $E'$, not the caller's $E$: this is static scoping.
+
+%=====================================================================
+\section{Architecture}
+
+\begin{lstlisting}
+ source --lexer.mll--> tokens --parser.mly--> Ast.ast --typing.ml--> Ast_typed.ast_typed
+    |                                                                    |
+    +--> interpreter.ml (on Ast.ast, after type checking)          closure_conv.ml
+                                                                         v
+                     LLVM IR text <--llvm_utils.ml-- compiler_llvm.ml <-- Closure_ir.program
+\end{lstlisting}
+
+\begin{tabular}{@{}lp{0.70\textwidth}@{}}
+\toprule
+Module & Role\\\midrule
+\code{lexer.mll}, \code{parser.mly} & tokens; LALR grammar with one non-terminal per precedence level\\
+\code{ast.ml} & untyped AST and types \code{l\_type}; \code{t\_record} builds a record type with sorted labels\\
+\code{symbols.ml}, \code{environment.ml} & identifiers interned as integers; scoped environments \code{'a env} (list of scopes)\\
+\code{parser\_utils.ml} & parsing entry point; unparser (\code{llang -p}) and type printer\\
+\code{typing.ml} & \code{type\_synth}: synthesises the type of every node and builds the typed AST\\
+\code{ast\_typed.ml} & AST where every node carries its type (needed by the compiler to choose LLVM types)\\
+\code{interpreter.ml} & \code{eval}: values \code{Int}, \code{Bool}, \code{Closure of symbol * ast * value env ref}, \code{RecordV}, \code{ListV}\\
+\code{closure\_ir.ml}, \code{closure\_conv.ml} & free variables, closure conversion and hoisting; printed by \code{llang --cc}\\
+\code{compiler\_llvm.ml} & LLVM instruction type and \code{compile\_program}, which returns (result, current label, open block, finished blocks)\\
+\code{llvm\_utils.ml} & prints instructions, functions and \code{main}; result printing (\code{printf}, per-type helpers)\\
+\code{bin/main.ml} & command line: \code{-i} (file or REPL), \code{-c}, \code{-t} (type only), \code{-p}, \code{--cc}; error prefixes per stage\\
+\bottomrule
+\end{tabular}
+
+The interpreter and the compiler only run programs that type check. Errors are reported with the stage as a prefix (\code{Parse error}, \code{Type error: \dots}, \code{Runtime error: \dots}) on standard error, with exit status 1. In compiled code, division and modulo check the divisor and call \code{dprintf} and \code{exit(1)}; \code{INT\_MIN / -1} is handled explicitly to avoid the hardware trap.
+
+%=====================================================================
+\section{Core implementation}
+
+\subsection{C1: short-circuit operators}
+In the interpreter, \code{\&\&} and \code{||} evaluate the right operand only if needed (rules above). In the compiler, \code{e1 \&\& e2} compiles \code{e1}, branches on it to a block that computes \code{e2} or directly to a join block, and selects the result with a \code{phi}. For \code{false \&\& 1 / 0 == 0} the division is in a block that is never entered:
+\begin{lstlisting}
+label_0:  br i1 0, label %label_1, label %label_4        ; false: skip the right operand
+label_1:  ...division by 1 / 0, with its zero check...    ; right operand
+label_3:  %8 = icmp eq i32 %7, 0
+          br label %label_4
+label_4:  %9 = phi i1 [ 0, %label_0 ], [ %8, %label_3 ]  ; false, or the right operand
+\end{lstlisting}
+
+\subsection{Type checking: accepted and rejected programs}
+Accepted: \code{let f = fun (x : int) -> x > 0 in if f 3 then 1 else 0} (type \code{int});
+\code{fun (f : int -> int) -> fun (x : int) -> f (f x)} (type \code{(int -> int) -> int -> int}).
+Rejected, with their messages:
+\code{1 + true} (\emph{+ expects int and int, found int and bool});
+\code{if 1 then 2 else 3} (\emph{if condition must be bool, found int});
+\code{if true then 1 else false} (\emph{if branches have different types: int and bool});
+\code{3 4} (\emph{attempting to apply a non-function type: int});
+\code{(fun (x : int) -> x) true} (\emph{function argument type mismatch: expected int, found bool});
+\code{y + 1} (\emph{Unbound identifier: y}).
+
+\subsection{C2: closure conversion}
+\code{free\_vars} computes the free variables of a typed expression as an \emph{ordered} list (union keeps first occurrences), with their types; that order becomes the layout of the environment. \code{convert} replaces every \code{fun} with \code{MakeClosure(id, captured)} and hoists its body into a top-level function \code{f\_id(env, param)}. Inside a hoisted body, a free variable is read from \code{env}; the parameter is \code{\%arg}.
+
+\subsection{C3: closure code generation}
+A closure value is a pointer to a 16-byte heap record \code{\{ ptr code, ptr env \}}. The environment is a heap struct with one 8-byte slot per captured variable, in \code{free\_vars} order (\code{null} if nothing is captured). Creating a closure = \code{malloc} the environment, store the current values of the captured variables, \code{malloc} the record, store \code{@f\_id} and the environment pointer. A call \code{f a} loads the code pointer and the environment pointer from the record and calls \code{code(env, a)}. Every function has the signature \code{T\_ret @f\_i(ptr \%env, T\_arg \%arg)}; LLVM types are \code{i32} for \code{int}, \code{i1} for \code{bool}, and \code{ptr} for functions, records and lists.
+
+\subsection{Worked closure example}
+\begin{lstlisting}
+let x = 1 in
+let f = fun (y : int) -> y + x in
+let g = fun (x : int) -> x + f x in
+g 2                                                      (prints 5)
+\end{lstlisting}
+\textbf{Free variables:} $\mathrm{fv}(\code{fun y -> y + x}) = [x : \code{int}]$; $\mathrm{fv}(\code{fun x -> x + f x}) = [f : \code{int -> int}]$ (its \code{x} is the parameter). \textbf{Static scoping:} \code{f} keeps \code{x = 1} from its definition, not \code{g}'s parameter, so \code{g 2} is $2 + (2 + 1) = 5$. In the interpreter, \code{f} is \code{Closure(y, y + x, \{x = 1\})} and \code{g} is \code{Closure(x, x + f x, \{x = 1, f = \dots\})}. After closure conversion (\code{llang --cc}):
+\begin{lstlisting}
+f_0(env {x : int}, y : int) : int = (y + x)
+f_1(env {f : int -> int}, x : int) : int = (x + (f x))
+main = (let x = 1 in (let f = closure(f_0, [x]) in (let g = closure(f_1, [f]) in (g 2))))
+\end{lstlisting}
+\textbf{Environment layouts:} \code{f\_0}: \code{\{ i32 \}} (slot 0 = \code{x}); \code{f\_1}: \code{\{ ptr \}} (slot 0 = closure \code{f}). Generated code (\code{llang -c}, annotated):
+\begin{lstlisting}
+define i32 @f_0(ptr %env, i32 %arg) {          ; fun y -> y + x
+  %1 = getelementptr { i32 }, ptr %env, i32 0, i32 0
+  %2 = load i32, ptr %1                         ; x from the environment
+  %3 = add i32 %arg, %2                         ; y + x
+  ret i32 %3 }
+define i32 @f_1(ptr %env, i32 %arg) {          ; fun x -> x + f x
+  %4 = getelementptr { ptr }, ptr %env, i32 0, i32 0
+  %5 = load ptr, ptr %4                         ; f (a closure record) from the environment
+  %6 = getelementptr { ptr, ptr }, ptr %5, i32 0, i32 0
+  %7 = load ptr, ptr %6                         ; f's code pointer
+  %8 = getelementptr { ptr, ptr }, ptr %5, i32 0, i32 1
+  %9 = load ptr, ptr %8                         ; f's environment
+  %10 = call i32 %7(ptr %9, i32 %arg)           ; call through the closure: f x
+  %11 = add i32 %arg, %10
+  ret i32 %11 }
+define i32 @main() {
+  %12 = call ptr @malloc(i64 8)                 ; env of f: { x }
+  %13 = getelementptr { i32 }, ptr %12, i32 0, i32 0
+  store i32 1, ptr %13                          ; x = 1
+  %14 = call ptr @malloc(i64 16)                ; closure record of f
+  ...   store ptr @f_0 (slot 0), store ptr %12 (slot 1)
+  %17 = call ptr @malloc(i64 8)                 ; env of g: { f }
+  ...   store ptr %14 (slot 0)
+  %19 = call ptr @malloc(i64 16)                ; closure record of g: { @f_1, %17 }
+  ...   load code and env of g, then:
+  %26 = call i32 %23(ptr %25, i32 2)            ; g 2
+  %27 = call i32 (ptr, ...) @printf(ptr noundef @.str, i32 noundef %26)
+\end{lstlisting}
+
+\subsection{C4: end to end}
+The folder \code{tests/closures} (21 programs) covers functions as arguments, functions returned as results (currying, partial application), nested functions capturing variables of enclosing functions, closures stored in \code{let} bindings and chosen by \code{if}, shadowing, and the three example programs of the statement (\code{spec\_apply\_pos}, \code{spec\_static\_scoping}, \code{spec\_compose}). All pass in both modes.
+
+%=====================================================================
+\section{E7: recursive definitions}
+\textbf{Syntax and decisions.} \code{let rec f\_1 = fun (x\_1 : T\_1) : R\_1 -> e\_1 and \dots in e}. The return type is \emph{required}: the body of \code{f} uses \code{f}, so its type must be known before the body is typed. Several definitions joined by \code{and} are mutually recursive; each right-hand side must be a \code{fun}.
+
+\textbf{Typing.} All the names are visible in all the bodies and in \code{e}; each body is checked against its annotated return type:
+\begin{mathpar}
+\inferrule{\Gamma' = \Gamma, f_1 : T_1 \to R_1, \dots, f_n : T_n \to R_n \\
+  \ty{\Gamma', x_i : T_i}{e_i}{R_i}\ (1 \le i \le n) \\ \ty{\Gamma'}{e}{T}}
+ {\ty{\Gamma}{\code{let rec}\ f_1 = \code{fun}\ (x_1 : T_1) : R_1 \to e_1\ \code{and} \dots \code{in}\ e}{T}}
+\end{mathpar}
+\textbf{Evaluation (backpatching).} A closure holds a \emph{reference} to its environment, \code{Closure of symbol * ast * value env ref}. We create the closures with an empty environment cell, build $E' = E[f_i \mapsto \langle x_i, e_i, \mathit{cell}\rangle]$, then set \code{cell := E'}: each closure's environment now contains the closures themselves (a cycle), and $e$ is evaluated in $E'$.
+\begin{mathpar}
+\inferrule{E' = E[f_i \mapsto \langle x_i, e_i, E' \rangle]_{i=1..n} \\ \ev{E'}{e}{v}}
+ {\ev{E}{\code{let rec}\ \dots\ \code{in}\ e}{v}}
+\end{mathpar}
+\textbf{Closure conversion.} The whole group shares \emph{one} environment, laid out as \code{shared @ [f\_1; \dots; f\_n]}, where \code{shared} are the variables the bodies use from outside the group; \code{LetRec(funs, shared, body)} in the IR. \textbf{Compilation scheme:} (1) \code{malloc} the shared environment and store the shared variables; (2) \code{malloc} one closure record per function, all pointing to that environment; (3) store each closure record into its own slot of the environment --- the cycle; (4) bind the names and compile the body. For \code{let rec fact = fun (n : int) : int -> if n == 0 then 1 else n * fact (n - 1) in fact 5}:
+\begin{lstlisting}
+f_0(env {fact : int -> int}, n : int) : int = (if (n == 0) then 1 else (n * (fact (n - 1))))
+  %12 = call ptr @malloc(i64 8)                         ; (1) shared env { fact }
+  %13 = call ptr @malloc(i64 16)                        ; (2) closure record of fact
+  store ptr @f_0, ptr %14       ;  ... and store ptr %12, ptr %15  (record.env = env)
+  %16 = getelementptr { ptr }, ptr %12, i32 0, i32 0
+  store ptr %13, ptr %16                                ; (3) env.fact = record: the cycle
+\end{lstlisting}
+Inside \code{f\_0}, \code{fact} is read from the environment like any captured variable, so recursive calls are ordinary calls through a closure.
+
+\textbf{Examples.} Accepted: \code{fact 5} (120), mutually recursive \code{even}/\code{odd}, a recursive function capturing an outer variable, a recursive function returning a function (return type written \code{: (int -> int)}). Rejected: \code{let rec f = fun (n : int) : bool -> n + 1 in f 3} (\emph{Type mismatch for function f: expected bool, found int}); \code{(let rec f = \dots in 1) + f 1} (\emph{Unbound identifier: f}); a missing return type is a parse error. \textbf{Limitation:} no tail calls, so very deep recursion overflows the stack in compiled code.
+
+%=====================================================================
+\section{E4: records}
+\textbf{Decisions.} (1) A record type is always \emph{sorted by label} (\code{t\_record}). Field order therefore does not matter: \code{\{y : int, x : int\}} and \code{\{x : int, y : int\}} are the same list, and OCaml's structural equality is type equality. (2) \emph{No subtyping}, as required: a function expecting \code{\{x : int\}} rejects \code{\{x : int, y : int\}}. (3) Duplicate labels are rejected, in record expressions and in record types written in annotations. (4) Fields are evaluated in source order (so effects such as a division by zero happen left to right), then stored in label order. (5) Records print as \code{\{x = 1, y = true\}}, labels sorted.
+
+\textbf{Typing.}
+\begin{mathpar}
+\inferrule{\ty{\Gamma}{e_i}{T_i}\ (1 \le i \le n) \\ l_1, \dots, l_n \text{ distinct}}
+ {\ty{\Gamma}{\{ l_1 = e_1, \dots, l_n = e_n \}}{\mathrm{sort}\{ l_1 : T_1, \dots, l_n : T_n \}}} \and
+\inferrule{\ty{\Gamma}{e}{\{ \dots, l : T, \dots \}}}{\ty{\Gamma}{e.l}{T}}
+\end{mathpar}
+\textbf{Evaluation.} $\{l_i = e_i\}$ evaluates each $e_i$ to $v_i$ in order and gives the value $\mathrm{sort}\{l_i = v_i\}$; $e.l$ evaluates $e$ to a record and returns the value of $l$.
+
+\textbf{Compilation scheme.} A record value is a pointer to a heap struct with one 8-byte slot per field, \emph{in label order}. Because the type is sorted, the offset of a label is its position in the type, known at compile time; the label itself disappears. \code{\{l\_i = e\_i\}}: compile the $e_i$ in source order, \code{malloc(8n)}, then a \code{getelementptr} + \code{store} per field at its sorted index. \code{e.l}: compile \code{e}, then \code{getelementptr} at the index of \code{l} and \code{load}. With no subtyping, a function only receives records of exactly its parameter type, so the offsets in its code are always right. For \code{\{ y = 1, x = 5 \}}, \code{x} goes to slot 0 although it is written second:
+\begin{lstlisting}
+  %17 = call ptr @malloc(i64 16)
+  %18 = getelementptr { i32, i32 }, ptr %17, i32 0, i32 0
+  store i32 5, ptr %18                                   ; x
+  %19 = getelementptr { i32, i32 }, ptr %17, i32 0, i32 1
+  store i32 1, ptr %19                                   ; y
+\end{lstlisting}
+and \code{p.y} inside \code{fun (p : \{y : int, x : int\}) -> \dots} is \code{getelementptr \{ i32, i32 \}, ptr \%arg, i32 0, i32 1} followed by a \code{load}. \textbf{Printing:} one \code{printf} with a format string generated for the record's type (e.g.\ \code{"\{f = <fun>, inner = \{n = \%d, ok = \%s\}\}\textbackslash n"}), one argument per int or bool field.
+
+\textbf{Examples.} Accepted: \code{let diff = fun (p : \{y : int, x : int\}) -> p.x - p.y in diff \{x = 10, y = 3\} + diff \{y = 1, x = 5\}} (11); records holding closures; closures capturing records; nested records; records returned by functions and built by \code{let rec}. Rejected: \code{let f = fun (p : \{x : int\}) -> p.x in f \{x = 1, y = 2\}} (\emph{function argument type mismatch: expected \{x : int\}, found \{x : int, y : int\}}); \code{\{x = 1\}.y} (\emph{record of type \{x : int\} has no field y}); \code{let n = 1 in n.x} (\emph{field access .x on a non-record type: int}); \code{\{x = 1, x = 2\}} (\emph{duplicate label x in record}); \code{\{x = 1\} == \{x = 1\}} (records cannot be compared). \textbf{Limitations:} no record equality, no functional update.
+
+%=====================================================================
+\section{E5: lists}
+\textbf{Decisions.} Syntax \code{[]}, \code{e1 :: e2}, \code{[e1, \dots, en]} (desugared), \code{match e with [] -> e1 | x :: xs -> e2} (the leading \code{|} is optional, and the two branches may come in either order), type ascription \code{(e : T)} and the type \code{list T}. \code{::} has its own precedence level, between comparisons and \code{+}, and is right-associative.
+
+\textbf{Typing \code{[]}.} \code{[]} has no type by itself. We combine the two approaches of the statement: an annotation \code{([] : list T)} always works, and otherwise \code{[]} takes the type its context expects, through one helper \code{type\_expect env e T} (for \code{[]} with $T = \code{list}\ T'$ it returns $T$; for anything else it synthesises). The context provides the type in: the tail of \code{::} (the head's type), the other branch of an \code{if} or a \code{match}, the argument of an application (the parameter type), the body of a \code{let rec} function (its return type), and an ascription. A bare \code{[]} elsewhere is rejected: \emph{cannot infer the type of []: annotate it, as in ([] : list int)}.
+\begin{mathpar}
+\inferrule{ }{\Gamma \vdash \code{[]} \Leftarrow \code{list}\ T} \and
+\inferrule{\ty{\Gamma}{e_1}{T} \\ \Gamma \vdash e_2 \Leftarrow \code{list}\ T}{\ty{\Gamma}{e_1 :: e_2}{\code{list}\ T}} \and
+\inferrule{\Gamma \vdash e \Leftarrow T}{\ty{\Gamma}{(e : T)}{T}} \and
+\inferrule{\ty{\Gamma}{e}{\code{list}\ T} \\ \ty{\Gamma}{e_1}{R} \\\\ \ty{\Gamma, x : T, x_s : \code{list}\ T}{e_2}{R}}
+ {\ty{\Gamma}{\code{match}\ e\ \code{with}\ \code{[]} \to e_1 \mid x :: x_s \to e_2}{R}}
+\end{mathpar}
+where $\Gamma \vdash e \Leftarrow T$ (checking) holds if $e$ is \code{[]} and $T$ is a list type, or if $\ty{\Gamma}{e}{T}$.
+
+\textbf{Evaluation.} Values \code{ListV [v1; \dots; vn]}; \code{e1 :: e2} evaluates the head, then the tail; \code{match} evaluates the scrutinee and takes the first branch on \code{[]}, or the second with $x \mapsto$ head and $x_s \mapsto$ tail. Lists print as \code{[1, 2, 3]}.
+
+\textbf{Compilation scheme.} A list is a pointer: \code{[]} is \code{null}, and \code{h :: t} is a 16-byte heap cell \code{\{ head, tail \}} (struct \code{\{ i32, ptr \}} for \code{list int}). Lists are immutable, so tails are shared. \code{match} compiles like an \code{if} on ``is the pointer null?''; only the cons branch loads the head and the tail, so \code{null} is never dereferenced. For \code{match [7] with [] -> 0 | x :: xs -> x}:
+\begin{lstlisting}
+  %1 = call ptr @malloc(i64 16)                              ; [7]: one cell
+  %2 = getelementptr { i32, ptr }, ptr %1, i32 0, i32 0
+  store i32 7, ptr %2                                        ; head = 7
+  %3 = getelementptr { i32, ptr }, ptr %1, i32 0, i32 1
+  store ptr null, ptr %3                                     ; tail = [] = null
+  %4 = icmp eq ptr %1, null                                  ; is it []?
+  br i1 %4, label %label_1, label %label_2
+label_1:  br label %label_3                                  ; [] -> 0
+label_2:  %6 = load i32, ...   %8 = load ptr, ...           ; x = head, xs = tail
+          br label %label_3
+label_3:  %9 = phi i32 [ 0, %label_1 ], [ %6, %label_2 ]
+\end{lstlisting}
+\textbf{Runtime support for printing.} The length of a list is only known at run time, so a list cannot be printed by one \code{printf} with a fixed format. For every type that contains a list we generate a helper \code{define void @print\_N(T \%v)} that prints a value without a newline: the list helper loops over the cells (a \code{phi} on the current cell, a null test, a call to the element's helper for each head), and the record helper prints each field with its own helper. Helpers use named registers, local to each function. Records that contain no list keep E4's single \code{printf}.
+
+\textbf{Examples.} Accepted: \code{sum [1, 2, 3, 4]} with \code{let rec} (10); \code{map} with a closure capturing a variable (\code{[11, 12, 13]}); a list of closures; lists of records and records holding lists; \code{filter}, whose \code{[]} branch gets its type from the return annotation; \code{if b then [] else [1]}; \code{len []}. Rejected: \code{[]} (\emph{cannot infer the type of []}); \code{[1, true]} (\emph{:: expects a list int on its right, found list bool}); \code{match 1 with \dots} (\emph{match expects a list, found int}); branches of different types; \code{(1 : bool)} (\emph{type ascription: expected bool, found int}); \code{([] : int)}. \textbf{Limitations:} \code{match} has only the patterns \code{[]} and \code{x :: xs} (no nested patterns); no list equality.
+
+%=====================================================================
+\section{Evaluation}\label{sec:eval}
+All suites are run by one command, \code{./test.sh}.
+
+\textbf{Public tests.} The course's suite (\code{tests/public}) is run with \code{-f "E4 E5 E7"}: the core tests and every test whose \code{.req} only needs our features, in three modes. The type-checker mode uses \code{llang -t}, which prints a program's type; for the core it must match the \code{.type} files exactly. Compiled mode uses \code{compile-and-run.sh} (\code{llang -c}, \code{clang}, then the executable).
+
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Mode & core & E4-records & E5-lists & E7-recursion & total\\\midrule
+types (\code{llang -t}) & 59/59 & 20/20 & 18/18 & 19/19 & \textbf{116/116}\\
+interpreter (\code{llang -i}) & 59/59 & 20/20 & 18/18 & 19/19 & \textbf{116/116}\\
+compiled (\code{compile-and-run.sh}) & 59/59 & 20/20 & 18/18 & 19/19 & \textbf{116/116}\\
+\bottomrule
+\end{tabular}
+
+The 148 skipped tests (including one in \code{E5-lists} and all of \code{combined}) need features we did not choose. The only public test that failed on the first run was \code{E5-lists/ok/list\_empty}, whose \code{match} lists the cons branch first; we then made the parser accept the two branches in either order.
+
+\textbf{Our own end-to-end tests.} \code{./run\_tests.sh} runs each program in \code{tests/<dir>/} through the interpreter (\code{-i}) and through the compiler (\code{-c}, then \code{clang}, then the executable), and compares standard output with \code{<name>.out}, or the start of standard error with \code{<name>.err} for programs that must fail (and checks the non-zero exit status).
+
+\begin{tabular}{@{}lrl@{}}
+\toprule
+Folder & Programs & Content\\\midrule
+\code{core} & 27 & arithmetic, 32-bit overflow, \code{INT\_MIN / -1}, comparisons, \code{let}, \code{if}, short-circuit (C1)\\
+\code{closures} & 21 & functions as values, currying, capture, static scoping, the statement's examples (C2--C4)\\
+\code{errors} & 14 & lexing, parsing, typing and runtime (division/modulo by zero) errors\\
+\code{e7} & 13 & recursion, mutual recursion, captures, returned functions, type errors\\
+\code{e4} & 17 & records with closures and \code{let rec}, printing, field order, 5 type errors, 1 runtime error\\
+\code{e5} & 25 & lists with closures, records and \code{let rec}, printing, typing of \code{[]}, 6 type errors, 1 runtime error\\\midrule
+Total & 117 & \textbf{234 runs (117 $\times$ 2 modes): 234 passed, 0 failed}\\
+\bottomrule
+\end{tabular}
+
+\textbf{Unit tests.} \code{dune test} runs 116 OUnit tests: parsing and precedence, unparsing round trips, evaluation, typing and the exact type-error messages, free variables, the output of closure conversion, and fragments of the generated IR (for example the cycle built by \code{let rec}, the sorted record offsets, the cons cell and the null test of \code{match}). All pass.
+
+%=====================================================================
+\section{Use of AI}
+I used Claude (Anthropic), through Claude Code, during development:
+\begin{itemize}
+\item \textbf{As a tutor.} I rebuilt the project module by module from the course's L0 starter, following step-by-step guides written by the assistant (explanations, warm-up questions, target outputs and solved examples), and the assistant reviewed my code after each step.
+\item \textbf{To write code.} When I was stuck or short of time I asked it to write parts of the code; in particular the closure conversion and LLVM generation steps of E7, most of E4 (type checker, interpreter, closure conversion and code generation), and E5. I studied this code with the guides' explanations.
+\item \textbf{Tests and debugging.} Most of the end-to-end test programs and the unit tests were written with the assistant, which also diagnosed build errors and IR rejected by \code{clang}.
+\item \textbf{This report} was drafted with the assistant from the code and the test results, then reviewed and corrected by me.
+\end{itemize}
+No AI is used at run time, and none will be used at the oral.
+
+\section{Contributions and reused code}
+Single-student group: all the work is mine, with the AI assistance declared above. Reused code: the course's L0 starter code (lexer, parser, AST, interpreter and compiler without closures, \code{symbols.ml}, \code{environment.ml}), which the project extends and partly restructures. Libraries: OCaml standard library, OUnit2 for unit tests; external tools: Dune, ocamllex, ocamlyacc and \code{clang}.
+
+\end{document}

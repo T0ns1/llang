@@ -1,0 +1,1 @@
+(fun (p : {x : int, y : int}) -> p.x * p.y) { x = 2, y = 3 }

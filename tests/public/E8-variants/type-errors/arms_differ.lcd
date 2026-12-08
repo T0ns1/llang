@@ -1,0 +1,3 @@
+match (<Some = 1> as <Some : int, None : unit>) with
+| <Some x> -> x
+| <None u> -> false

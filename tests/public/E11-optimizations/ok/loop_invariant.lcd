@@ -1,0 +1,5 @@
+let i = new 0 in
+let s = new 0 in
+let k = 6 * 7 in
+while !i < 10 do s := !s + k; i := !i + 1 end;
+!s

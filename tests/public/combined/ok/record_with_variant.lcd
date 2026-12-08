@@ -1,0 +1,4 @@
+let acct = { id = 7, status = <Active = 100> as <Active : int, Closed : unit> } in
+match acct.status with
+| <Active b> -> b + acct.id
+| <Closed u> -> 0

@@ -34,6 +34,8 @@ cond:
   | FUN LPAREN ID COLON arrow RPAREN ARROW cond { Fun ((new_symbol $3), $5, $8) } 
   | MATCH cond WITH opt_bar LBRACKET RBRACKET ARROW cond BAR ID CONS ID ARROW cond
                                                 { Match ($2, $8, new_symbol $10, new_symbol $12, $14) }
+  | MATCH cond WITH opt_bar ID CONS ID ARROW cond BAR LBRACKET RBRACKET ARROW cond
+                                                { Match ($2, $14, new_symbol $5, new_symbol $7, $9) }
 
 opt_bar:                        /* the first | of a match is optional */
   |                                             { () }

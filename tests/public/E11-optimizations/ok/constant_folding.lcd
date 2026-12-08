@@ -1,0 +1,3 @@
+let x = 2 * 3 + 4 in
+let y = x * x - 100 in
+if y == 0 then 1 else 2

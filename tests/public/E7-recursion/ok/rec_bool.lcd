@@ -1,0 +1,5 @@
+let rec is_pow2 = fun (n : int) : bool ->
+  if n == 1 then true
+  else if n / 2 * 2 != n then false
+  else is_pow2 (n / 2)
+in is_pow2 1024 && not (is_pow2 96)

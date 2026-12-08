@@ -1,0 +1,4 @@
+let r = new 1 in
+let s = r in
+s := 10;
+!r

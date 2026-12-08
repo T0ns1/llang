@@ -1,0 +1,2 @@
+let r = { value = 42, flag = false } in
+if r.flag then 0 else r.value

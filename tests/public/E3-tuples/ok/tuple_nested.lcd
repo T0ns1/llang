@@ -1,0 +1,5 @@
+let t = ((1, 2), (3, (4, 5))) in
+let (a, b) = t in
+let (c, d) = b in
+let (e, f) = d in
+fst a + snd a + c + e + f

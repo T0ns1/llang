@@ -1,0 +1,4 @@
+let counter = fun (start : int) ->
+  { get = fun (u : int) -> start, add = fun (k : int) -> start + k } in
+let c = counter 5 in
+c.get 0 + c.add 10

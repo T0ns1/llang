@@ -1,0 +1,4 @@
+let g = fun (t : int * bool * (int -> int)) ->
+  let (a, b, f) = t in
+  if b then a else f a in
+g (3, false, fun (x : int) -> x - 1)

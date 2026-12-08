@@ -1,0 +1,4 @@
+let rec sum = fun (lo : int) : (int -> int) -> fun (hi : int) ->
+  if lo == hi then lo
+  else let mid = (lo + hi) / 2 in sum lo mid + sum (mid + 1) hi
+in sum 1 1000

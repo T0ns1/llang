@@ -1,0 +1,5 @@
+let n = 10 in
+let r = new 1 in
+let i = new 1 in
+while !i <= n do r := !r * !i; i := !i + 1 end;
+println !r

@@ -1,0 +1,3 @@
+let mk = fun (a : int) -> fun (b : bool) -> { num = a, flag = b } in
+let r = mk 7 true in
+if r.flag then r.num else 0

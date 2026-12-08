@@ -1,0 +1,3 @@
+let f = new (fun (x : int) -> x + 1) in
+f := (fun (x : int) -> x * 10);
+(!f) 5

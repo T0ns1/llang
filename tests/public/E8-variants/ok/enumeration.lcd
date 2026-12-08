@@ -1,0 +1,6 @@
+let is_weekend = fun (d : <Mon : unit, Sat : unit, Sun : unit>) ->
+  match d with
+  | <Mon u> -> false
+  | <Sat u> -> true
+  | <Sun u> -> true
+in is_weekend (<Sun = ()> as <Mon : unit, Sat : unit, Sun : unit>)

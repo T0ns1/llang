@@ -1,0 +1,2 @@
+let a = array(2, 7) in
+println a.(0); println a.(1); println a.(2)

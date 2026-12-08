@@ -1,0 +1,4 @@
+let a = array(2, 0) in
+let set = fun (i : int) -> fun (v : int) -> a.(i) <- v in
+set 0 3; set 1 4;
+a.(0) * a.(1)

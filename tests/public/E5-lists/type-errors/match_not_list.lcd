@@ -1,0 +1,3 @@
+match 5 with
+| [] -> 0
+| x :: xs -> x

@@ -1,0 +1,2 @@
+let i = new 0 in
+while !i < 3 do !i end

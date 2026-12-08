@@ -1,0 +1,5 @@
+let rec all = fun (l : list bool) : bool ->
+  match l with
+  | [] -> true
+  | b :: bs -> b && all bs
+in all [true, 1 < 2, not false]

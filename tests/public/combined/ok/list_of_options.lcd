@@ -1,0 +1,8 @@
+let rec total = fun (l : list <Some : int, None : unit>) : int ->
+  match l with
+  | [] -> 0
+  | o :: rest -> (match o with <Some n> -> n | <None u> -> 0) + total rest
+in
+total [<Some = 1> as <Some : int, None : unit>,
+       <None = ()> as <Some : int, None : unit>,
+       <Some = 5> as <Some : int, None : unit>]

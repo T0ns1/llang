@@ -1,0 +1,11 @@
+let i = new 1 in
+let s = new 0 in
+while !i <= 3 do
+  let j = new 1 in
+  while !j <= 3 do
+    s := !s + !i * !j;
+    j := !j + 1
+  end;
+  i := !i + 1
+end;
+!s

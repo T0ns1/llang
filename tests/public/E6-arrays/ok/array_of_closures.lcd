@@ -1,0 +1,3 @@
+let fs = [| fun (x : int) -> x + 1, fun (x : int) -> x * 2 |] in
+fs.(0) <- fs.(1);
+fs.(0) 5 + fs.(1) 5

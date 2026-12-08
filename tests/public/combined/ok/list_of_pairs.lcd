@@ -1,0 +1,5 @@
+let rec dot = fun (l : list (int * int)) : int ->
+  match l with
+  | [] -> 0
+  | p :: ps -> fst p * snd p + dot ps
+in dot [(1, 2), (3, 4)]

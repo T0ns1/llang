@@ -1,0 +1,5 @@
+let rec length_of = fun (l : list bool) : int ->
+  match l with
+  | [] -> 0
+  | x :: xs -> 1 + length_of xs
+in length_of [true, false, true, true]

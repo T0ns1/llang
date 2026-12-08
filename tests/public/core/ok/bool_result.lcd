@@ -1,0 +1,2 @@
+let f = fun (b : bool) -> if b then false else true in
+f (1 == 2)

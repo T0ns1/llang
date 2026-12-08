@@ -1,0 +1,3 @@
+let compose = fun (f : int -> int) -> fun (g : int -> int) -> fun (x : int) -> f (g x) in
+let h = compose (fun (x : int) -> x + 1) (fun (x : int) -> x * 2) in
+h 5 + h 0

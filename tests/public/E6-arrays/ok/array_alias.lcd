@@ -1,0 +1,4 @@
+let a = array(3, 0) in
+let b = a in
+b.(1) <- 9;
+a.(1)

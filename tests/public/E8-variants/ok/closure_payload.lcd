@@ -1,0 +1,4 @@
+let v = <F = (fun (x : int) -> x + 1)> as <F : int -> int, K : int> in
+match v with
+| <F f> -> f 41
+| <K k> -> k

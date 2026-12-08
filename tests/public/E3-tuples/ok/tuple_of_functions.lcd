@@ -1,0 +1,3 @@
+let ops = (fun (x : int) -> x + 1, fun (x : int) -> x * 2) in
+let (inc, dbl) = ops in
+dbl (inc 4)

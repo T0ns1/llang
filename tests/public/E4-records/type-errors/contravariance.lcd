@@ -1,0 +1,2 @@
+let apply = fun (g : {x : int} -> int) -> g { x = 1 } in
+apply (fun (r : {x : int, y : int}) -> r.y)

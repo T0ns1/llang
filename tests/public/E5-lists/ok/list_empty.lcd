@@ -1,0 +1,4 @@
+let e = ([] : list bool) in
+match e with
+| x :: xs -> 2
+| [] -> 1

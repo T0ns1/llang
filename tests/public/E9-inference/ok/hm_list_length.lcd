@@ -1,0 +1,2 @@
+let rec length_of = fun l -> match l with [] -> 0 | x :: xs -> 1 + length_of xs in
+length_of [1, 2, 3] + length_of [true] + length_of []

@@ -1,0 +1,4 @@
+let rec sumf = fun (f : int -> int) : (int -> int -> int) -> fun (lo : int) -> fun (hi : int) ->
+  if hi - lo == 1 then f lo
+  else let mid = (lo + hi) / 2 in sumf f lo mid + sumf f mid hi
+in sumf (fun (x : int) -> x - x / 7 * 7) 0 200000

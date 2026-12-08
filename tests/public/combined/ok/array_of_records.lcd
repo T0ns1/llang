@@ -1,0 +1,2 @@
+let pts = [| { x = 1, y = 2 }, { x = 3, y = 4 } |] in
+pts.(1).x * pts.(0).y

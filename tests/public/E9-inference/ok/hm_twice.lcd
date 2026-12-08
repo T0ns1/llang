@@ -1,0 +1,4 @@
+let twice = fun f -> fun x -> f (f x) in
+let a = twice (fun n -> n + 3) 10 in
+let b = twice (fun b -> not b) true in
+if b then a else 0

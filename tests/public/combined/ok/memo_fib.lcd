@@ -1,0 +1,6 @@
+let memo = array(31, -1) in
+let rec fib = fun (n : int) : int ->
+  if n < 2 then n
+  else if memo.(n) >= 0 then memo.(n)
+  else (let v = fib (n - 1) + fib (n - 2) in memo.(n) <- v; v)
+in fib 30

@@ -1,0 +1,4 @@
+let swap = fun p -> (snd p, fst p) in
+let q = swap (1, true) in
+let w = swap (false, 2) in
+if fst q then fst w + snd q else 0

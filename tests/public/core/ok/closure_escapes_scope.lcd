@@ -1,0 +1,2 @@
+let f = let secret = 42 in fun (x : int) -> secret + x in
+f 0

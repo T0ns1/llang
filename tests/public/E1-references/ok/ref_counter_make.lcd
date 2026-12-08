@@ -1,0 +1,5 @@
+let make = fun (u : unit) ->
+             let c = new 0 in (fun (v : unit) -> c := !c + 1; !c) in
+let a = make () in
+let b = make () in
+a (); a (); b ()

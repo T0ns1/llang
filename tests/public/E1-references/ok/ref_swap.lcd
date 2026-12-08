@@ -1,0 +1,6 @@
+let swap = fun (a : ref int) -> fun (b : ref int) ->
+  let t = !a in a := !b; b := t in
+let x = new 1 in
+let y = new 2 in
+swap x y;
+!x * 10 + !y

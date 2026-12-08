@@ -1,0 +1,5 @@
+let acc = fun (start : int) ->
+  let total = new start in
+  fun (x : int) -> total := !total + x; !total in
+let a = acc 10 in
+a 5; a 5; a 1

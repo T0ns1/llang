@@ -1,0 +1,6 @@
+let fs = [fun (x : int) -> x + 1, fun (x : int) -> x * 2, fun (x : int) -> x - 3] in
+let rec apply_all = fun (l : list (int -> int)) : (int -> int) -> fun (v : int) ->
+  match l with
+  | [] -> v
+  | f :: rest -> apply_all rest (f v)
+in apply_all fs 10

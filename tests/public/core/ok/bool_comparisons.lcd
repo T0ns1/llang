@@ -1,0 +1,1 @@
+if 3 >= 3 && 4 != 5 && 2 > 1 && 1 <= 1 && (true == true) && (false != true) then 1 else 0

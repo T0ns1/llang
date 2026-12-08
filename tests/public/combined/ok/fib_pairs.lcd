@@ -1,0 +1,4 @@
+let rec fibp = fun (n : int) : int * int ->
+  if n == 0 then (0, 1)
+  else let (a, b) = fibp (n - 1) in (b, a + b)
+in fst (fibp 30)

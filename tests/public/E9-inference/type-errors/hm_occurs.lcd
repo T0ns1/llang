@@ -1,0 +1,2 @@
+let f = fun g -> g g in
+0

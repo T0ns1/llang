@@ -1,0 +1,2 @@
+let k = fun x -> fun y -> x in
+k 1 true + k 2 (fun z -> z)

@@ -1,0 +1,7 @@
+let compose = fun (f : int -> int) -> fun (g : int -> int) -> fun (x : int) -> f (g x) in
+let inc = fun (x : int) -> x + 1 in
+let inc2 = compose inc inc in
+let inc4 = compose inc2 inc2 in
+let inc8 = compose inc4 inc4 in
+let inc16 = compose inc8 inc8 in
+inc16 0

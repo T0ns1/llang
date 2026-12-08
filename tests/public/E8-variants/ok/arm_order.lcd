@@ -1,0 +1,3 @@
+match (<B = 2> as <A : int, B : int>) with
+| <B y> -> y * 10
+| <A x> -> x

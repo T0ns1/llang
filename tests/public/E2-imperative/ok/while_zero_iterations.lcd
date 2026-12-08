@@ -1,0 +1,3 @@
+let i = new 10 in
+while !i < 5 do i := !i + 1 end;
+!i

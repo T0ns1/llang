@@ -1,0 +1,6 @@
+let rec run = fun (s : <Go : int, Stop : unit>) : int ->
+  match s with
+  | <Go n> -> if n == 0 then run (<Stop = ()> as <Go : int, Stop : unit>)
+              else 1 + run (<Go = n - 1> as <Go : int, Stop : unit>)
+  | <Stop u> -> 0
+in run (<Go = 5> as <Go : int, Stop : unit>)

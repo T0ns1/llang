@@ -1,0 +1,3 @@
+let apply = fun f -> fun x -> f x in
+let x = apply (fun y -> y * 2) 21 in
+x

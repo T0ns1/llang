@@ -1,0 +1,10 @@
+let rec build = fun (n : int) : list int ->
+  if n == 0 then ([] : list int) else n :: build (n - 1)
+in
+let rec sum = fun (l : list int) : int ->
+  match l with [] -> 0 | x :: xs -> x + sum xs
+in
+let rec rep = fun (lo : int) : (int -> int) -> fun (hi : int) ->
+  if hi - lo == 1 then sum (build 100)
+  else let mid = (lo + hi) / 2 in rep lo mid + rep mid hi
+in rep 0 2000

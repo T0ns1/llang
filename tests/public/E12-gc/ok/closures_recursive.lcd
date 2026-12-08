@@ -1,0 +1,4 @@
+let rec go = fun (lo : int) : (int -> int) -> fun (hi : int) ->
+  if hi - lo == 1 then (let f = fun (x : int) -> x + lo in f 1 - lo)
+  else let mid = (lo + hi) / 2 in go lo mid + go mid hi
+in go 0 200000

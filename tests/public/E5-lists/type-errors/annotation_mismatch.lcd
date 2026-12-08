@@ -1,0 +1,1 @@
+(fun (l : list bool) -> 0) [1]

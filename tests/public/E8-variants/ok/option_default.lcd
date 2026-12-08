@@ -1,0 +1,6 @@
+let get_or = fun (d : int) -> fun (o : <Some : int, None : unit>) ->
+  match o with
+  | <Some x> -> x
+  | <None u> -> d
+in
+get_or 5 (<None = ()> as <Some : int, None : unit>) + get_or 5 (<Some = 10> as <Some : int, None : unit>)

@@ -1,0 +1,3 @@
+let cfg = { scale = 3, offset = 1 } in
+let f = fun (x : int) -> x * cfg.scale + cfg.offset in
+f 5

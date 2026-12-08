@@ -1,0 +1,2 @@
+let r = if true then { x = 1 } else { x = 2, y = 0 } in
+r.x

@@ -1,0 +1,3 @@
+let swap = fun (p : int * bool) -> (snd p, fst p) in
+let q = swap (1, true) in
+if fst q then snd q else 0

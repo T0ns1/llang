@@ -1,0 +1,2 @@
+let show = fun (x : int) -> println (x * x) in
+show 3; show 4

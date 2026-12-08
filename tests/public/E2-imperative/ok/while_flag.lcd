@@ -1,0 +1,7 @@
+let n = new 0 in
+let found = new false in
+while not !found do
+  n := !n + 1;
+  if !n * !n > 50 then found := true
+end;
+!n

@@ -1,0 +1,4 @@
+let rec power = fun (n : int) : (int -> int) ->
+  if n == 0 then fun (x : int) -> 1
+  else let p = power (n - 1) in fun (x : int) -> x * p x
+in power 5 2

@@ -1,0 +1,10 @@
+let a = new 0 in
+let b = new 1 in
+let i = new 0 in
+while !i < 10 do
+  println !a;
+  let t = !a + !b in
+  a := !b;
+  b := t;
+  i := !i + 1
+end

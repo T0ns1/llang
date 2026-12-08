@@ -38,6 +38,12 @@ let compile src =
   let typed = stage "Type error" (fun () -> type_synth ast) in
   print_string (Llang.Llvm_utils.string_of_program typed)
 
+(* Type check only, and print the program's type (llang -t). *)
+let type_check src =
+  let ast = parse_string src in
+  let typed = stage "Type error" (fun () -> type_synth ast) in
+  print_endline (string_of_btype (Llang.Ast_typed.type_of typed))
+
 let parse src =
   let ast = parse_string src in
   print_endline (unparse_ast ast)
@@ -66,7 +72,7 @@ let repl () =
 (* ---------- Command line ---------- *)
 
 let usage () =
-  prerr_endline "usage: llang -i [file] | llang -c [file] | llang -p [file] | llang --cc [file]";
+  prerr_endline "usage: llang -i [file] | llang -c [file] | llang -t [file] | llang -p [file] | llang --cc [file]";
   exit 2
 
 let () =
@@ -76,6 +82,8 @@ let () =
     | ["-i"]       -> repl ()
     | ["-c"; file] -> compile (read_file file)
     | ["-c"]       -> compile (read_stdin ())
+    | ["-t"; file] -> type_check (read_file file)
+    | ["-t"]       -> type_check (read_stdin ())
     | ["-p"; file] -> parse (read_file file)
     | ["-p"]       -> parse (read_stdin ())
     | ["--cc"; file] -> closure_convert (read_file file)
