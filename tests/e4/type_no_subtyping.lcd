@@ -1,0 +1,2 @@
+let f = fun (p : {x : int}) -> p.x in
+f { x = 1, y = 2 }

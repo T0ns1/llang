@@ -59,6 +59,7 @@ let llvm_type_of = function
   | Ast.TInt -> I32
   | Ast.TBool -> I1
   | Ast.TArrow _ -> Ptr   (* every function value is a pointer to a closure record *)
+  | Ast.TRecord _ -> Ptr  (* a record value is a pointer to a malloc'd struct *)
 
 let count = ref 0
 let new_reg = fun () -> count := !count + 1; !count
@@ -98,6 +99,19 @@ let load_field fields base i t =
   let addr = new_reg () in
   let v = new_reg () in
   (Register v, [ Gep (addr, fields, base, i); Load (v, t, Register addr) ])
+
+(* E4. The sorted fields of a record type. *)
+let record_fields = function
+  | Ast.TRecord fields -> fields
+  | _ -> failwith "Compile error: expected a record type"
+
+(* E4. The position of label [l] in the sorted fields: its offset. *)
+let index_of l fields =
+  let rec go i = function
+    | [] -> failwith ("Compile error: no field " ^ l)
+    | (l', _) :: rest -> if l = l' then i else go (i + 1) rest
+  in
+  go 0 fields
 
 let rec compile_program env l0 b0 = function 
   | Num x -> IConst (x,I32), l0, b0, []
@@ -244,6 +258,40 @@ let rec compile_program env l0 b0 = function
       in
       let code = env_code @ List.concat_map snd records @ cycle_code in
       compile_program new_env l0 (b0 @ code) e
+
+  | Record (fields, t) ->
+      (* E4. The layout comes from the SORTED type: field i = i-th label. *)
+      let tfields = record_fields t in
+      let field_types = List.map (fun (_, ft) -> llvm_type_of ft) tfields in
+      (* 1. compile the field expressions in SOURCE order, threading the
+         current label, block and finished blocks (like BinOp does) *)
+      let values, l1, b1, bs1 =
+        List.fold_left
+          (fun (vals, l, b, bs) (lab, e) ->
+            let r, l', b', bs' = compile_program env l b e in
+            (vals @ [ (lab, r) ], l', b', bs @ bs'))
+          ([], l0, b0, []) fields
+      in
+      (* 2. malloc the struct, then store each value at its sorted offset *)
+      let ptr = new_reg () in
+      let stores =
+        List.concat
+          (List.mapi
+             (fun i (lab, ft) ->
+               let addr = new_reg () in
+               [ Gep (addr, field_types, Register ptr, i);
+                 Store (llvm_type_of ft, List.assoc lab values, Register addr) ])
+             tfields)
+      in
+      (Register ptr, l1, b1 @ (Malloc (ptr, 8 * List.length tfields) :: stores), bs1)
+
+  | Field (e, lab, t) ->
+      (* E4. e.l = load the field at l's offset in e's (sorted) type *)
+      let r, l1, b1, bs1 = compile_program env l0 b0 e in
+      let tfields = record_fields (type_of e) in
+      let field_types = List.map (fun (_, ft) -> llvm_type_of ft) tfields in
+      let v, load = load_field field_types r (index_of lab tfields) (llvm_type_of t) in
+      (v, l1, b1 @ load, bs1)
 
 
 

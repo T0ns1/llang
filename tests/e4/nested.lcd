@@ -1,0 +1,2 @@
+let r = { a = { b = 5, c = false }, d = 2 } in
+if r.a.c then 0 else r.a.b + r.d

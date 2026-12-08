@@ -49,6 +49,9 @@ let rec string_of_btype = function
       | _ -> string_of_btype t1
     in
     left ^ " -> " ^ string_of_btype t2
+  | TRecord fields ->
+    let field_strings = List.map (fun (name, t) -> name ^ " : " ^ string_of_btype t) fields in
+    "{" ^ String.concat ", " field_strings ^ "}"
 
 
 let rec unparse_ast = function
@@ -80,3 +83,9 @@ let rec unparse_ast = function
       string_of_symbol f ^ " = fun (" ^ string_of_symbol x ^ " : " ^ string_of_btype t1 ^ ") : " ^ string_of_ret t2 ^ " -> " ^ unparse_ast body
     ) defs in
     "(let rec " ^ String.concat " and " defs_str ^ " in " ^ unparse_ast e ^ ")"
+
+  | Record fields ->
+    let field_strings = List.map (fun (name, e) -> name ^ " = " ^ unparse_ast e) fields in
+    "{" ^ String.concat ", " field_strings ^ "}"
+
+  | Field (e, name) -> unparse_ast e ^ "." ^ name

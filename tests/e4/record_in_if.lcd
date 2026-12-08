@@ -1,0 +1,2 @@
+let r = if 1 < 2 then { v = 1, ok = true } else { ok = false, v = 2 } in
+r.ok && r.v == 1

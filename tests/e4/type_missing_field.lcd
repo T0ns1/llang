@@ -1,0 +1,1 @@
+let p = { x = 1 } in p.y

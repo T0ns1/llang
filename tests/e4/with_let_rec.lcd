@@ -1,0 +1,3 @@
+let rec count = fun (p : {n : int, acc : int}) : int ->
+  if p.n == 0 then p.acc else count { n = p.n - 1, acc = p.acc + p.n }
+in count { n = 10, acc = 0 }

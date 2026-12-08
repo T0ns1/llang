@@ -29,6 +29,25 @@ let type_un_op op t =
         (String.trim (Parser_utils.unparse_un_op op)) expected
         (Parser_utils.string_of_btype t))
 
+(* A record can't have the same label twice, in a value or in a type.
+   After sorting, two equal labels are next to each other. *)
+let check_labels labels =
+  let rec go = function
+    | a :: (b :: _ as rest) ->
+      if a = b then failwith ("duplicate label " ^ a ^ " in record");
+      go rest
+    | _ -> ()
+  in
+  go (List.sort compare labels)
+
+(* Annotations written by the programmer: check every record type in them. *)
+let rec check_type = function
+  | TInt | TBool -> ()
+  | TArrow (a, b) -> check_type a; check_type b
+  | TRecord fields ->
+    check_labels (List.map fst fields);
+    List.iter (fun (_, t) -> check_type t) fields
+
 let rec type_synth env = function
   | Ast.Num n -> Ast_typed.Num n
 
@@ -62,6 +81,7 @@ let rec type_synth env = function
       Ast_typed.If (et1, et2, et3, type_of et2)
 
   | Ast.Fun(s, t, e) -> 
+    check_type t;
     let new_env = add_binding s t (begin_scope env) in
       let et = type_synth new_env e in
       Ast_typed.Fun (s, t, et, TArrow(t, type_of et))
@@ -69,11 +89,27 @@ let rec type_synth env = function
   | Ast.LetRec (defs, e) ->
   let env_f = List.fold_left (fun acc (f, _, t_arg, t_ret, _) -> add_binding f (TArrow(t_arg, t_ret)) acc) (begin_scope env) defs in
   let tdefs = List.map (fun (f, x, tx, tr, body) ->
+      check_type tx; check_type tr;
       let tb = type_synth (add_binding x tx (begin_scope env_f)) body in
       if type_of tb <> tr then failwith ("Type mismatch for function " ^ Symbols.string_of_symbol f ^ ": expected " ^ Parser_utils.string_of_btype tr ^ ", found " ^ Parser_utils.string_of_btype (type_of tb));
       (f, x, tx, tr, tb)) defs in
   let te = type_synth env_f e in
   Ast_typed.LetRec (tdefs, te, type_of te)
+
+  | Ast.Record fields ->
+    check_labels (List.map fst fields);
+    let tfields = List.map (fun (l, e) -> (l, type_synth env e)) fields in
+    let t = t_record (List.map (fun (l, te) -> (l, type_of te)) tfields) in
+    Ast_typed.Record (tfields, t)
+
+  | Ast.Field (e, l) ->
+    let te = type_synth env e in
+    (match type_of te with
+     | TRecord fields ->
+       (match List.assoc_opt l fields with
+        | Some t -> Ast_typed.Field (te, l, t)
+        | None -> failwith ("record of type " ^ Parser_utils.string_of_btype (type_of te) ^ " has no field " ^ l))
+     | t -> failwith ("field access ." ^ l ^ " on a non-record type: " ^ Parser_utils.string_of_btype t))
 
   | Ast.App (e1, e2) -> 
     let et1 = type_synth env e1 in

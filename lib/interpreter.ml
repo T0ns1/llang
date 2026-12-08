@@ -7,6 +7,7 @@ type value =
   | Int of int
   | Bool of bool
   | Closure of symbol * ast * value env ref
+  | RecordV of (string * value) list   (* sorted by label, like its type *)
 
 (* Integers are 32-bit: [wrap32 n] keeps the low 32 bits of [n],
    sign-extended, as the hardware does on overflow. Operands are always
@@ -25,10 +26,13 @@ let bool_from_value = function
   | Bool b -> b
   | _ -> failwith "Expected a boolean value"
 
-let string_of_value = function
+let rec string_of_value = function
   | Int n -> string_of_int n
   | Bool b -> string_of_bool b
   | Closure (id,e,_) -> "<fun>"
+  | RecordV fields ->
+    let parts = List.map (fun (l, v) -> l ^ " = " ^ string_of_value v) fields in
+    "{" ^ String.concat ", " parts ^ "}"
 
 
 let native_eval_un_op op v =
@@ -75,6 +79,16 @@ let rec eval env = function
   let env' = List.fold_left (fun acc (f, x, body, cell) -> add_binding f (Closure (x, body, cell)) acc) (begin_scope env) cells in
   List.iter (fun (_, _, _, cell) -> cell := env') cells;
   eval env' e
+
+  | Record fields ->
+    (* evaluate in source order (effects happen left to right), then sort *)
+    let vs = List.map (fun (l, e) -> (l, eval env e)) fields in
+    RecordV (List.sort (fun (a, _) (b, _) -> compare a b) vs)
+
+  | Field (e, l) ->
+    (match eval env e with
+     | RecordV fields -> List.assoc l fields
+     | _ -> failwith "Expected a record")
 
   | App (e1, e2) -> 
     let v1 = eval env e1 in

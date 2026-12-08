@@ -16,6 +16,7 @@ open Symbols
 %token REC ANDDEF
 %token FUN ARROW
 %token TINT TBOOL COLON
+%token LBRACE RBRACE DOT COMMA
 
 %start main
 %type <Ast.ast> main
@@ -82,6 +83,15 @@ factor:
   | TRUE                    { Bool true }
   | FALSE                   { Bool false }
   | LPAREN cond RPAREN      { $2 }
+  | LBRACE fields RBRACE    { Record $2 }
+  | factor DOT ID           { Field ($1, $3) }
+
+fields:
+  | field                   { [$1] } 
+  | field COMMA fields      { $1 :: $3 }
+
+field:
+  | ID ASSIGN cond          { ($1, $3) }
 
 arrow:
   | base ARROW arrow        { TArrow ($1, $3) }
@@ -91,4 +101,13 @@ base:
   | TINT                    { TInt }
   | TBOOL                   { TBool }
   | LPAREN arrow RPAREN     { $2 }
+  | LBRACE field_types RBRACE { t_record $2 }
+
+field_types:
+  | field_type              { [$1] }
+  | field_type COMMA field_types { $1 :: $3 }
+
+field_type:
+  | ID COLON arrow         { ($1, $3) }
+
 

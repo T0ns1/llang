@@ -17,6 +17,8 @@ type cexp =
       (* E7: each function (name, hoisted id, type); the shared variables,
          which come first in the ONE environment the whole group shares,
          followed by the functions' own closures; the body; its type *)
+  | Record of (string * cexp) list * Ast.l_type   (* E4: fields in source order; sorted type *)
+  | Field of cexp * string * Ast.l_type           (* E4: e.l; t is the field's type *)
 
 let type_of = function
   | Num _ -> Ast.TInt
@@ -29,6 +31,8 @@ let type_of = function
   | MakeClosure (_, _, t) -> t
   | Apply (_, _, t) -> t
   | LetRec (_, _, _, t) -> t
+  | Record (_, t) -> t
+  | Field (_, _, t) -> t
 
 type fundef = {
   id : int;                             (* f_0, f_1, ... *)
@@ -68,6 +72,9 @@ let rec string_of_cexp = function
           (List.map (fun (f, id, _) -> string_of_symbol f ^ " = closure(f_" ^ string_of_int id ^ ")") funs)
       ^ " sharing [" ^ String.concat ", " (List.map (fun (x, _) -> string_of_symbol x) shared) ^ "]"
       ^ " in " ^ string_of_cexp e ^ ")"
+  | Record (fields, _) ->
+      "{" ^ String.concat ", " (List.map (fun (l, e) -> l ^ " = " ^ string_of_cexp e) fields) ^ "}"
+  | Field (e, l, _) -> string_of_cexp e ^ "." ^ l
 
 let string_of_fundef f =
   "f_" ^ string_of_int f.id

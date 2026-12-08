@@ -14,6 +14,8 @@ type ast_typed =
   | Fun of symbol * l_type * ast_typed * l_type
   | App of ast_typed * ast_typed * l_type
   | LetRec of (symbol * symbol * l_type * l_type * ast_typed) list * ast_typed * l_type
+  | Record of (string * ast_typed) list * l_type   (* fields in source order; the type is sorted *)
+  | Field of ast_typed * string * l_type
 
 let type_of = function
   | Num _ -> TInt
@@ -26,6 +28,8 @@ let type_of = function
   | Fun (_, _, _, t) -> t
   | App (_, _, t) -> t
   | LetRec (_, _, t) -> t
+  | Record (_, t) -> t
+  | Field (_, _, t) -> t
 
 
 

@@ -35,6 +35,9 @@ and free_vars = function
       let names = List.map (fun (f, _, _, _, _) -> f) defs in
       remove_names names (union (free_vars_defs defs) (free_vars e))
   | Fun (x, _, body, _) -> remove x (free_vars body)
+  | Record (fields, _) ->
+      List.fold_left (fun acc (_, e) -> union acc (free_vars e)) [] fields
+  | Field (e, _, _) -> free_vars e
 
 (* ---------- Conversion ---------- *)
 
@@ -91,6 +94,9 @@ let rec convert e =
       in
       let e2' = convert e2 in
       C.LetRec (funs, shared, e2', t)
+  | Record (fields, t) ->
+      C.Record (List.map (fun (l, e) -> (l, convert e)) fields, t)
+  | Field (e1, l, t) -> C.Field (convert e1, l, t)
   | App (f, arg, t) ->
       let f' = convert f in
       let arg' = convert arg in

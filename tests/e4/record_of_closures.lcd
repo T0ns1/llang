@@ -1,0 +1,3 @@
+let ops = { add = fun (x : int) -> fun (y : int) -> x + y,
+            neg = fun (x : int) -> -x } in
+ops.neg (ops.add 3 4)

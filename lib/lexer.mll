@@ -16,6 +16,10 @@ rule read = parse
   | '%'                      { MOD }
   | '('                      { LPAREN }
   | ')'                      { RPAREN }
+  | '{'                      { LBRACE }
+  | '}'                      { RBRACE }
+  | ','                      { COMMA }
+  | '.'                      { DOT }
 
   | "true"                   { TRUE }
   | "false"                  { FALSE }

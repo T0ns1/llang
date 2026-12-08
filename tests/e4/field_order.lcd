@@ -1,0 +1,2 @@
+let diff = fun (p : {y : int, x : int}) -> p.x - p.y in
+diff { x = 10, y = 3 } + diff { y = 1, x = 5 }

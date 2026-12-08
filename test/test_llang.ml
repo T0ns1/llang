@@ -653,6 +653,45 @@ let test_e7_ir_builds_the_cycle _ =
       "%16 = getelementptr { ptr }, ptr %12, i32 0, i32 0";
       "store ptr %13, ptr %16" ]
 
+(* ---------- E4: records ---------- *)
+
+let diff_src =
+  "let diff = fun (p : {y : int, x : int}) -> p.x - p.y in \
+   diff { x = 10, y = 3 } + diff { y = 1, x = 5 }"
+
+let test_e4_parses _ =
+  let r = Id (new_symbol "r") and f = Id (new_symbol "f") in
+  (* . is left-associative, and binds tighter than application *)
+  assert_equal (Field (Field (r, "a"), "b")) (parse_string "r.a.b");
+  assert_equal (App (f, Field (r, "x"))) (parse_string "f r.x");
+  assert_equal ~printer:Fun.id "{x = 1, y = (2 + 3)}" (unparse_ast (parse_string "{ x = 1, y = 2 + 3 }"))
+
+let test_e4_types _ =
+  (* field order doesn't matter: the type is sorted *)
+  assert_equal (t_record [ ("y", TInt); ("x", TInt) ]) (t_record [ ("x", TInt); ("y", TInt) ]);
+  assert_equal ~printer:string_of_btype
+    (TRecord [ ("x", TInt); ("y", TBool) ]) (type_s "{ y = true, x = 1 }");
+  assert_equal ~printer:string_of_btype TInt (type_s diff_src);
+  assert_type_error "function argument type mismatch: expected {x : int}, found {x : int, y : int}"
+    "let f = fun (p : {x : int}) -> p.x in f { x = 1, y = 2 }";
+  assert_type_error "record of type {x : int} has no field y" "{ x = 1 }.y";
+  assert_type_error "field access .x on a non-record type: int" "let n = 1 in n.x";
+  assert_type_error "duplicate label x in record" "{ x = 1, x = 2 }";
+  assert_type_error "duplicate label x in record" "fun (p : {x : int, x : bool}) -> 1"
+
+let test_e4_eval _ =
+  assert_equal (Int 11) (eval_s diff_src);
+  assert_equal ~printer:Fun.id "{x = 1, y = true}" (string_of_value (eval_s "{ y = true, x = 1 }"))
+
+let test_e4_ir_uses_sorted_offsets _ =
+  (* { y = 1, x = 5 }: x is stored in field 0 although it was written second *)
+  List.iter (assert_ir_contains diff_src)
+    [ "%17 = call ptr @malloc(i64 16)";
+      "%18 = getelementptr { i32, i32 }, ptr %17, i32 0, i32 0";
+      "store i32 5, ptr %18";
+      "%19 = getelementptr { i32, i32 }, ptr %17, i32 0, i32 1";
+      "store i32 1, ptr %19" ]
+
 let suite =
   "llang parser suite"
   >::: [
@@ -775,6 +814,10 @@ let suite =
          "E7: free variables of let rec" >:: test_e7_free_vars;
          "E7: closure conversion shares one env" >:: test_e7_closure_conversion;
          "E7: the IR builds the cycle" >:: test_e7_ir_builds_the_cycle;
+         "E4: parsing records and field access" >:: test_e4_parses;
+         "E4: typing records" >:: test_e4_types;
+         "E4: evaluating records" >:: test_e4_eval;
+         "E4: the IR uses sorted offsets" >:: test_e4_ir_uses_sorted_offsets;
        ]
 
 let () = run_test_tt_main suite

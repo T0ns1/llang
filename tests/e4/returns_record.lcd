@@ -1,0 +1,2 @@
+let mk = fun (x : int) -> { fst = x, snd = x * 2 } in
+(mk 21).snd

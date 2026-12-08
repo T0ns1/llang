@@ -1,0 +1,1 @@
+{ inner = { n = 3, ok = false }, f = fun (x : int) -> x }

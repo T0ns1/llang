@@ -1,0 +1,3 @@
+let p = { x = 4, y = 5 } in
+let f = fun (z : int) -> p.x * z + p.y in
+f 10
