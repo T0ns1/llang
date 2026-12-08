@@ -9,6 +9,8 @@
 \usepackage{booktabs}
 \usepackage{hyperref}
 \usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
 \setlist{nosep,leftmargin=*}
 \setlength{\parskip}{3pt}
 \setlength{\parindent}{0pt}
@@ -104,13 +106,45 @@ The other arithmetic and comparison operators evaluate both operands and apply t
 %=====================================================================
 \section{Architecture}
 
-\begin{lstlisting}
- source --lexer.mll--> tokens --parser.mly--> Ast.ast --typing.ml--> Ast_typed.ast_typed
-    |                                                                    |
-    +--> interpreter.ml (on Ast.ast, after type checking)          closure_conv.ml
-                                                                         v
-                     LLVM IR text <--llvm_utils.ml-- compiler_llvm.ml <-- Closure_ir.program
-\end{lstlisting}
+\begin{center}
+\begin{tikzpicture}[
+  font=\footnotesize,
+  stage/.style={draw, rounded corners=3pt, fill=blue!6, align=center,
+                text width=2.3cm, minimum height=1.05cm, inner sep=3pt},
+  back/.style={stage, fill=orange!12},
+  run/.style={stage, fill=green!12},
+  io/.style={align=center, inner sep=1pt},
+  flow/.style={-{Stealth[length=2mm]}, thick},
+  lbl/.style={font=\scriptsize, align=center, inner sep=1pt}]
+  % front end (row 1, left to right) and interpreter
+  \node[io]    (src) at (-0.3, 0)  {source\\\texttt{prog.lcd}};
+  \node[stage] (lex) at (2.7, 0)   {Lexer\\\texttt{\scriptsize lexer.mll}};
+  \node[stage] (par) at (6.25, 0)   {Parser\\\texttt{\scriptsize parser.mly}};
+  \node[stage] (typ) at (9.8, 0)   {Type checker\\\texttt{\scriptsize typing.ml}};
+  \node[run]   (int) at (13.35, 0)  {Interpreter\\\texttt{\scriptsize interpreter.ml}};
+  \node[io]    (val) at (13.35, -1.35) {prints the value};
+  % compiler back end (row 2, right to left)
+  \node[back]  (cc)  at (9.8, -2.55) {Closure\\conversion\\\texttt{\scriptsize closure\_conv.ml}};
+  \node[back]  (cg)  at (6.25, -2.55) {Code\\generation\\\texttt{\scriptsize compiler\_llvm.ml}};
+  \node[back]  (pr)  at (2.7, -2.55) {IR printer\\\texttt{\scriptsize llvm\_utils.ml}};
+  \node[run, text width=1.1cm] (cl) at (-0.3, -2.55) {\texttt{clang}};
+  \node[io]    (exe) at (-0.3, -3.9) {executable:\\prints the value};
+  % arrows, labelled with what flows along them
+  \draw[flow] (src) -- node[lbl, above] {chars}   (lex);
+  \draw[flow] (lex) -- node[lbl, above] {tokens}  (par);
+  \draw[flow] (par) -- node[lbl, above] {\texttt{Ast.ast}} (typ);
+  \draw[flow] (typ) -- node[lbl, above] {\texttt{-i}} (int);
+  \draw[flow] (int) -- (val);
+  \draw[flow] (typ) -- node[lbl, right, align=left] {\texttt{-c}\\\texttt{Ast\_typed}} (cc);
+  \draw[flow] (cc)  -- node[lbl, above] {closure\\IR} (cg);
+  \draw[flow] (cg)  -- node[lbl, above] {LLVM\\blocks} (pr);
+  \draw[flow] (pr)  -- node[lbl, above] {\texttt{.ll}\\text} (cl);
+  \draw[flow] (cl)  -- (exe);
+\end{tikzpicture}
+\end{center}
+\vspace{-2pt}
+{\small The interpreter evaluates the untyped \code{Ast.ast}, but only once the type checker has accepted it; the compiler works on the typed AST, whose types choose the LLVM types. The other flags stop part-way: \code{-p} prints the \code{Ast.ast} back, \code{-t} prints the type, and \code{--cc} prints the \code{Closure\_ir} program.}
+
 
 \begin{tabular}{@{}lp{0.70\textwidth}@{}}
 \toprule
