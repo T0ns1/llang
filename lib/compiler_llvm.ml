@@ -60,6 +60,7 @@ let llvm_type_of = function
   | Ast.TBool -> I1
   | Ast.TArrow _ -> Ptr   (* every function value is a pointer to a closure record *)
   | Ast.TRecord _ -> Ptr  (* a record value is a pointer to a malloc'd struct *)
+  | Ast.TList _ -> Ptr    (* E5: a list is a pointer to its first cons cell; [] is null *)
 
 let count = ref 0
 let new_reg = fun () -> count := !count + 1; !count
@@ -112,6 +113,15 @@ let index_of l fields =
     | (l', _) :: rest -> if l = l' then i else go (i + 1) rest
   in
   go 0 fields
+
+(* E5. The element type of a list type. *)
+let list_elem = function
+  | Ast.TList t -> t
+  | _ -> failwith "Compile error: expected a list type"
+
+(* E5. A cons cell is a heap struct { head, tail }: the element, then a
+   pointer to the rest of the list (null for []). *)
+let cons_cell elem_t = [ llvm_type_of elem_t; Ptr ]
 
 let rec compile_program env l0 b0 = function 
   | Num x -> IConst (x,I32), l0, b0, []
@@ -292,6 +302,50 @@ let rec compile_program env l0 b0 = function
       let field_types = List.map (fun (_, ft) -> llvm_type_of ft) tfields in
       let v, load = load_field field_types r (index_of lab tfields) (llvm_type_of t) in
       (v, l1, b1 @ load, bs1)
+
+  | Nil _ -> (Null, l0, b0, [])         (* E5: [] is the null pointer *)
+
+  | Cons (e1, e2, t) ->
+      (* E5. compile head and tail, then malloc a cell { head, tail } *)
+      let r1, l1, b1, bs1 = compile_program env l0 b0 e1 in
+      let r2, l2, b2, bs2 = compile_program env l1 b1 e2 in
+      let elem_t = list_elem t in
+      let cell_t = cons_cell elem_t in
+      let cell = new_reg () in
+      let head_addr = new_reg () in
+      let tail_addr = new_reg () in
+      let code =
+        [ Malloc (cell, 16);
+          Gep (head_addr, cell_t, Register cell, 0);
+          Store (llvm_type_of elem_t, r1, Register head_addr);
+          Gep (tail_addr, cell_t, Register cell, 1);
+          Store (Ptr, r2, Register tail_addr) ]
+      in
+      (Register cell, l2, b2 @ code, bs1 @ bs2)
+
+  | Match (e, e1, x, xs, e2, t) ->
+      (* E5. Like If: the test is "is the list null?". The cons branch
+         starts by loading head and tail, and binds them to x and xs. *)
+      let r, l1, b1, bs1 = compile_program env l0 b0 e in
+      let is_nil = new_reg () in
+      let nil_label = new_label () in
+      let r2, l2, b2, bs2 = compile_program env nil_label empty_basic_block e1 in
+      let cons_label = new_label () in
+      let elem_t = list_elem (type_of e) in
+      let cell_t = cons_cell elem_t in
+      let head, load_head = load_field cell_t r 0 (llvm_type_of elem_t) in
+      let tail, load_tail = load_field cell_t r 1 Ptr in
+      let env2 = env |> begin_scope |> add_binding x head |> add_binding xs tail in
+      let r3, l3, b3, bs3 = compile_program env2 cons_label (load_head @ load_tail) e2 in
+      let end_label = new_label () in
+      let bs =
+        bs1
+        @ [ (l1, b1 @ [ Cmp (is_nil, Eq, r, Null, Ptr); BrI1 (Register is_nil, nil_label, cons_label) ]) ]
+        @ bs2 @ [ (l2, b2 @ [ Br end_label ]) ]
+        @ bs3 @ [ (l3, b3 @ [ Br end_label ]) ]
+      in
+      let ret = new_reg () in
+      (Register ret, end_label, [ Phi (ret, llvm_type_of t, [ (r2, l2); (r3, l3) ]) ], bs)
 
 
 

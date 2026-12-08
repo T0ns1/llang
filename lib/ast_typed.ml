@@ -16,6 +16,9 @@ type ast_typed =
   | LetRec of (symbol * symbol * l_type * l_type * ast_typed) list * ast_typed * l_type
   | Record of (string * ast_typed) list * l_type   (* fields in source order; the type is sorted *)
   | Field of ast_typed * string * l_type
+  | Nil of l_type                                  (* E5: [] with its list type *)
+  | Cons of ast_typed * ast_typed * l_type
+  | Match of ast_typed * ast_typed * symbol * symbol * ast_typed * l_type
 
 let type_of = function
   | Num _ -> TInt
@@ -30,6 +33,9 @@ let type_of = function
   | LetRec (_, _, t) -> t
   | Record (_, t) -> t
   | Field (_, _, t) -> t
+  | Nil t -> t
+  | Cons (_, _, t) -> t
+  | Match (_, _, _, _, _, t) -> t
 
 
 

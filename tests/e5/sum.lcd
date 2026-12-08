@@ -1,0 +1,5 @@
+let rec sum = fun (l : list int) : int ->
+  match l with
+  | [] -> 0
+  | x :: xs -> x + sum xs
+in sum [1, 2, 3, 4]

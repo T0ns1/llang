@@ -692,6 +692,58 @@ let test_e4_ir_uses_sorted_offsets _ =
       "%19 = getelementptr { i32, i32 }, ptr %17, i32 0, i32 1";
       "store i32 1, ptr %19" ]
 
+(* ---------- E5: lists ---------- *)
+
+let sum_src =
+  "let rec sum = fun (l : list int) : int -> \
+   match l with [] -> 0 | x :: xs -> x + sum xs in sum [1, 2, 3, 4]"
+
+let test_e5_parses _ =
+  let one = Num 1 and two = Num 2 in
+  (* [1, 2] is sugar for 1 :: 2 :: [] *)
+  assert_equal (Cons (one, Cons (two, Nil))) (parse_string "[1, 2]");
+  (* :: is right-associative, below + *)
+  assert_equal (Cons (BinOp (Add, one, one), Cons (two, Nil))) (parse_string "1 + 1 :: 2 :: []");
+  (* f [1] applies f to a list *)
+  assert_equal (App (Id (new_symbol "f"), Cons (one, Nil))) (parse_string "f [1]");
+  assert_equal ~printer:Fun.id "([] : list int)" (unparse_ast (parse_string "([] : list int)"));
+  assert_equal ~printer:Fun.id "(match l with [] -> 0 | x :: xs -> x)"
+    (unparse_ast (parse_string "match l with | [] -> 0 | x :: xs -> x"));
+  assert_equal ~printer:Fun.id "list (int -> int) -> list int"
+    (string_of_btype (TArrow (TList (TArrow (TInt, TInt)), TList TInt)))
+
+let test_e5_types _ =
+  List.iter
+    (fun (s, t) -> assert_equal ~msg:s ~printer:string_of_btype t (type_s s))
+    [ (sum_src, TInt);
+      ("[1, 2]", TList TInt);
+      ("([] : list bool)", TList TBool);
+      ("[[1], ([] : list int)]", TList (TList TInt));
+      (* [] takes its type from the other branch, the head, or the parameter *)
+      ("if true then [] else [1]", TList TInt);
+      ("1 :: []", TList TInt);
+      ("(fun (l : list int) -> 0) []", TInt) ];
+  assert_type_error "cannot infer the type of []: annotate it, as in ([] : list int)" "[]";
+  assert_type_error ":: expects a list int on its right, found list bool" "[1, true]";
+  assert_type_error "match expects a list, found int" "match 1 with [] -> 0 | x :: xs -> x";
+  assert_type_error "match branches have different types: int and bool"
+    "match [1] with [] -> 0 | x :: xs -> true";
+  assert_type_error "type ascription: expected bool, found int" "(1 : bool)"
+
+let test_e5_eval _ =
+  assert_equal (Int 10) (eval_s sum_src);
+  assert_equal ~printer:Fun.id "[1, 2, 3]" (string_of_value (eval_s "[1, 2, 3]"));
+  assert_equal ~printer:Fun.id "[]" (string_of_value (eval_s "([] : list int)"))
+
+let test_e5_ir _ =
+  (* [7]: one cell { i32 7, ptr null }; match tests the pointer against null *)
+  List.iter (assert_ir_contains "match [7] with [] -> 0 | x :: xs -> x")
+    [ "%1 = call ptr @malloc(i64 16)";
+      "%2 = getelementptr { i32, ptr }, ptr %1, i32 0, i32 0";
+      "store i32 7, ptr %2";
+      "store ptr null, ptr %3";
+      "%4 = icmp eq ptr %1, null" ]
+
 let suite =
   "llang parser suite"
   >::: [
@@ -818,6 +870,10 @@ let suite =
          "E4: typing records" >:: test_e4_types;
          "E4: evaluating records" >:: test_e4_eval;
          "E4: the IR uses sorted offsets" >:: test_e4_ir_uses_sorted_offsets;
+         "E5: parsing lists, :: and match" >:: test_e5_parses;
+         "E5: typing lists and []" >:: test_e5_types;
+         "E5: evaluating lists" >:: test_e5_eval;
+         "E5: the IR of cons and match" >:: test_e5_ir;
        ]
 
 let () = run_test_tt_main suite

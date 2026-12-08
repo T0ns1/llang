@@ -1,0 +1,3 @@
+let rec total = fun (l : list {x : int}) : int ->
+  match l with [] -> 0 | p :: ps -> p.x + total ps
+in total [{ x = 1 }, { x = 2 }, { x = 39 }]

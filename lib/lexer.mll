@@ -20,6 +20,10 @@ rule read = parse
   | '}'                      { RBRACE }
   | ','                      { COMMA }
   | '.'                      { DOT }
+  | '['                      { LBRACKET }
+  | ']'                      { RBRACKET }
+  | "::"                     { CONS }
+  | '|'                      { BAR }
 
   | "true"                   { TRUE }
   | "false"                  { FALSE }
@@ -50,6 +54,10 @@ rule read = parse
   | "int"                    { TINT }
   | "bool"                   { TBOOL }
   | ":"                      { COLON }
+  | "list"                   { TLIST }
+
+  | "match"                  { MATCH }
+  | "with"                   { WITH }
 
   | ['a'-'z' 'A'-'Z' '_'] ['a'-'z' 'A'-'Z' '0'-'9' '_']* as id { ID id }
 

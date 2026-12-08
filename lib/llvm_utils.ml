@@ -108,6 +108,101 @@ let rec print_parts v t =
       ("{" ^ String.concat ", " (List.map (fun (f, _, _) -> f) parts) ^ "}",
        List.concat_map (fun (_, c, _) -> c) parts,
        List.concat_map (fun (_, _, a) -> a) parts)
+  | Ast.TList _ -> failwith "print_parts: lists are printed by print functions (E5)"
+
+(* ---------- E5: printing values that contain lists ----------
+   A list's length is only known at run time, so it can't be printed by one
+   printf with a fixed format: it needs a loop. So every type that contains
+   a list is printed by a helper function, generated on demand:
+       define void @print_N(<llvm type> %v)
+   prints %v without a newline. They use named registers (%v, %cur, ...),
+   which are local to each function, so they don't touch the %1, %2, ...
+   counter of the program. *)
+
+(* The constant strings the helpers print: (text, global name). *)
+let literals : (string * string) list ref = ref []
+
+(* The helpers made so far: (type, (function name, its text)). *)
+let print_funs : (Ast.l_type * (string * string)) list ref = ref []
+
+(* [lit s]: the global holding the text [s] (made once per text). *)
+let lit s =
+  match List.assoc_opt s !literals with
+  | Some g -> g
+  | None ->
+      let g = "@.lit." ^ string_of_int (List.length !literals) in
+      literals := !literals @ [ (s, g) ];
+      g
+
+let string_of_literal (s, g) =
+  let escaped = String.concat "\\0A" (String.split_on_char '\n' s) in
+  g ^ " = private unnamed_addr constant [" ^ string_of_int (String.length s + 1)
+  ^ " x i8] c\"" ^ escaped ^ "\\00\", align 1\n"
+
+(* One line that prints the constant text [s]. Our texts have no %, so
+   they can be printf's format directly. *)
+let print_lit s = "  call i32 (ptr, ...) @printf(ptr " ^ lit s ^ ")\n"
+
+let rec contains_list = function
+  | Ast.TList _ -> true
+  | Ast.TRecord fields -> List.exists (fun (_, t) -> contains_list t) fields
+  | _ -> false
+
+(* [print_fn t]: the name of the helper that prints a value of type [t]. *)
+let rec print_fn t =
+  match List.assoc_opt t !print_funs with
+  | Some (name, _) -> name
+  | None ->
+      let ty = string_of_llvm_type (llvm_type_of t) in
+      let body =
+        match t with
+        | Ast.TInt -> "  call i32 (ptr, ...) @printf(ptr " ^ lit "%d" ^ ", i32 %v)\n"
+        | Ast.TBool ->
+            "  %s = select i1 %v, ptr @.true, ptr @.false\n"
+            ^ "  call i32 (ptr, ...) @printf(ptr %s)\n"
+        | Ast.TArrow _ -> print_lit "<fun>"
+        | Ast.TRecord fields ->
+            (* {l1 = v1, l2 = v2}: each field is loaded and printed by its own helper *)
+            let struct_t = string_of_struct (List.map (fun (_, ft) -> llvm_type_of ft) fields) in
+            let field i (lab, ft) =
+              let fty = string_of_llvm_type (llvm_type_of ft) in
+              let n = string_of_int i in
+              print_lit ((if i = 0 then "{" else ", ") ^ lab ^ " = ")
+              ^ "  %a" ^ n ^ " = getelementptr " ^ struct_t ^ ", ptr %v, i32 0, i32 " ^ n ^ "\n"
+              ^ "  %f" ^ n ^ " = load " ^ fty ^ ", ptr %a" ^ n ^ "\n"
+              ^ "  call void @" ^ print_fn ft ^ "(" ^ fty ^ " %f" ^ n ^ ")\n"
+            in
+            String.concat "" (List.mapi field fields) ^ print_lit "}"
+        | Ast.TList elem ->
+            (* [] -> "[]";  otherwise "[" first (", " next)* "]" *)
+            let ety = string_of_llvm_type (llvm_type_of elem) in
+            let cell_t = string_of_struct (cons_cell elem) in
+            let print_head p =     (* load the head of cell %p and print it *)
+              "  %" ^ p ^ "h.a = getelementptr " ^ cell_t ^ ", ptr %" ^ p ^ ", i32 0, i32 0\n"
+              ^ "  %" ^ p ^ "h = load " ^ ety ^ ", ptr %" ^ p ^ "h.a\n"
+              ^ "  call void @" ^ print_fn elem ^ "(" ^ ety ^ " %" ^ p ^ "h)\n"
+              ^ "  %" ^ p ^ "t.a = getelementptr " ^ cell_t ^ ", ptr %" ^ p ^ ", i32 0, i32 1\n"
+              ^ "  %" ^ p ^ "t = load ptr, ptr %" ^ p ^ "t.a\n"
+            in
+            print_lit "["
+            ^ "  %empty = icmp eq ptr %v, null\n"
+            ^ "  br i1 %empty, label %done, label %first\n"
+            ^ "first:\n" ^ print_head "v"
+            ^ "  br label %loop\n"
+            ^ "loop:\n"
+            ^ "  %cur = phi ptr [ %vt, %first ], [ %curt, %more ]\n"
+            ^ "  %end = icmp eq ptr %cur, null\n"
+            ^ "  br i1 %end, label %done, label %more\n"
+            ^ "more:\n" ^ print_lit ", " ^ print_head "cur"
+            ^ "  br label %loop\n"
+            ^ "done:\n" ^ print_lit "]"
+      in
+      let name = "print_" ^ string_of_int (List.length !print_funs) in
+      let text =
+        "define void @" ^ name ^ "(" ^ ty ^ " %v) {\nentry:\n" ^ body ^ "  ret void\n}\n"
+      in
+      print_funs := !print_funs @ [ (t, (name, text)) ];
+      name
 
 (* The printing code is chosen from the program's static type. *)
 let epilogue ret t =
@@ -120,7 +215,7 @@ let epilogue ret t =
         "  "^string_of_register s^" = select i1 "^unparse_result ret^", ptr @.true, ptr @.false\n"^
         call_printf "@.str.s" ("ptr noundef "^string_of_register s), ""
     | Ast.TArrow _ -> call_printf "@.str.s" "ptr noundef @.fun", ""
-    | Ast.TRecord _ ->
+    | Ast.TRecord _ when not (contains_list t) ->
         (* E4: one printf, with a format string made for this record type *)
         let fmt, code, args = print_parts ret t in
         let final = new_reg () in
@@ -129,6 +224,19 @@ let epilogue ret t =
         ^ String.concat "" (List.map (fun a -> ", " ^ a) args) ^ ")\n",
         "\n@.fmt = private unnamed_addr constant [" ^ string_of_int (String.length fmt + 2)
         ^ " x i8] c\"" ^ fmt ^ "\\0A\\00\", align 1\n"
+    | Ast.TList _ | Ast.TRecord _ ->
+        (* E5: call the helper for t, then print the newline; the helpers
+           and their strings go after the declarations *)
+        let f = print_fn t in
+        let code =
+          "  call void @" ^ f ^ "(" ^ string_of_llvm_type (llvm_type_of t) ^ " " ^ unparse_result ret ^ ")\n"
+          ^ print_lit "\n" in
+        (* only now are all the helpers and strings known (OCaml evaluates
+           a pair right to left, so this must be a separate let) *)
+        let extra =
+          "\n" ^ String.concat "\n" (List.map (fun (_, (_, text)) -> text) !print_funs)
+          ^ "\n" ^ String.concat "" (List.map string_of_literal !literals) in
+        code, extra
   in
   print_code^
   "  ret i32 0\n"^
@@ -157,6 +265,8 @@ let string_of_fun (f : Closure_ir.fundef) =
 let string_of_program ast =
   count := 0;
   label_count := 0;
+  literals := [];      (* E5 *)
+  print_funs := [];
   let p = Closure_conv.convert_program ast in
   let funs_text = String.concat "" (List.map string_of_fun p.funs) in
   let ret, label, instrs, blocks = compile_program 0 [] p.main in

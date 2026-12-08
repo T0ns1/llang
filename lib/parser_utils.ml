@@ -52,6 +52,8 @@ let rec string_of_btype = function
   | TRecord fields ->
     let field_strings = List.map (fun (name, t) -> name ^ " : " ^ string_of_btype t) fields in
     "{" ^ String.concat ", " field_strings ^ "}"
+  | TList (TArrow _ as t) -> "list (" ^ string_of_btype t ^ ")"
+  | TList t -> "list " ^ string_of_btype t
 
 
 let rec unparse_ast = function
@@ -89,3 +91,13 @@ let rec unparse_ast = function
     "{" ^ String.concat ", " field_strings ^ "}"
 
   | Field (e, name) -> unparse_ast e ^ "." ^ name
+
+  | Nil -> "[]"
+
+  | Cons (e1, e2) -> "(" ^ unparse_ast e1 ^ " :: " ^ unparse_ast e2 ^ ")"
+
+  | Match (e, e1, x, xs, e2) ->
+    "(match " ^ unparse_ast e ^ " with [] -> " ^ unparse_ast e1
+    ^ " | " ^ string_of_symbol x ^ " :: " ^ string_of_symbol xs ^ " -> " ^ unparse_ast e2 ^ ")"
+
+  | Ascribe (e, t) -> "(" ^ unparse_ast e ^ " : " ^ string_of_btype t ^ ")"

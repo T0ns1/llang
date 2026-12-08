@@ -1,0 +1,8 @@
+let rec map = fun (f : int -> int) : (list int -> list int) ->
+  fun (l : list int) ->
+    match l with
+    | [] -> ([] : list int)
+    | x :: xs -> f x :: map f xs
+in
+let k = 10 in
+map (fun (x : int) -> x + k) [1, 2, 3]

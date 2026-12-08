@@ -8,6 +8,7 @@ type value =
   | Bool of bool
   | Closure of symbol * ast * value env ref
   | RecordV of (string * value) list   (* sorted by label, like its type *)
+  | ListV of value list                 (* E5: [v1; ...; vn] *)
 
 (* Integers are 32-bit: [wrap32 n] keeps the low 32 bits of [n],
    sign-extended, as the hardware does on overflow. Operands are always
@@ -33,6 +34,7 @@ let rec string_of_value = function
   | RecordV fields ->
     let parts = List.map (fun (l, v) -> l ^ " = " ^ string_of_value v) fields in
     "{" ^ String.concat ", " parts ^ "}"
+  | ListV vs -> "[" ^ String.concat ", " (List.map string_of_value vs) ^ "]"
 
 
 let native_eval_un_op op v =
@@ -89,6 +91,24 @@ let rec eval env = function
     (match eval env e with
      | RecordV fields -> List.assoc l fields
      | _ -> failwith "Expected a record")
+
+  | Nil -> ListV []
+
+  | Cons (e1, e2) ->
+    let v1 = eval env e1 in             (* head first, then tail *)
+    (match eval env e2 with
+     | ListV vs -> ListV (v1 :: vs)
+     | _ -> failwith "Expected a list")
+
+  | Match (e, e1, x, xs, e2) ->
+    (match eval env e with
+     | ListV [] -> eval env e1
+     | ListV (v :: rest) ->
+       let env2 = add_binding xs (ListV rest) (add_binding x v (begin_scope env)) in
+       eval env2 e2
+     | _ -> failwith "Expected a list")
+
+  | Ascribe (e, _) -> eval env e
 
   | App (e1, e2) -> 
     let v1 = eval env e1 in

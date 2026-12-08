@@ -38,6 +38,11 @@ and free_vars = function
   | Record (fields, _) ->
       List.fold_left (fun acc (_, e) -> union acc (free_vars e)) [] fields
   | Field (e, _, _) -> free_vars e
+  | Nil _ -> []
+  | Cons (e1, e2, _) -> union (free_vars e1) (free_vars e2)
+  | Match (e, e1, x, xs, e2, _) ->
+      (* x and xs are bound in the second branch only *)
+      union (free_vars e) (union (free_vars e1) (remove xs (remove x (free_vars e2))))
 
 (* ---------- Conversion ---------- *)
 
@@ -97,6 +102,16 @@ let rec convert e =
   | Record (fields, t) ->
       C.Record (List.map (fun (l, e) -> (l, convert e)) fields, t)
   | Field (e1, l, t) -> C.Field (convert e1, l, t)
+  | Nil t -> C.Nil t
+  | Cons (e1, e2, t) ->
+      let e1' = convert e1 in
+      let e2' = convert e2 in
+      C.Cons (e1', e2', t)
+  | Match (e1, a, x, xs, b, t) ->
+      let e1' = convert e1 in
+      let a' = convert a in
+      let b' = convert b in
+      C.Match (e1', a', x, xs, b', t)
   | App (f, arg, t) ->
       let f' = convert f in
       let arg' = convert arg in

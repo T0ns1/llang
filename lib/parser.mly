@@ -17,6 +17,7 @@ open Symbols
 %token FUN ARROW
 %token TINT TBOOL COLON
 %token LBRACE RBRACE DOT COMMA
+%token LBRACKET RBRACKET CONS BAR MATCH WITH TLIST
 
 %start main
 %type <Ast.ast> main
@@ -31,6 +32,12 @@ cond:
   | LET ID ASSIGN cond IN cond                  { Let ((new_symbol $2), $4, $6) }
   | IF cond THEN cond ELSE cond                 { If ($2, $4, $6) }
   | FUN LPAREN ID COLON arrow RPAREN ARROW cond { Fun ((new_symbol $3), $5, $8) } 
+  | MATCH cond WITH opt_bar LBRACKET RBRACKET ARROW cond BAR ID CONS ID ARROW cond
+                                                { Match ($2, $8, new_symbol $10, new_symbol $12, $14) }
+
+opt_bar:                        /* the first | of a match is optional */
+  |                                             { () }
+  | BAR                                         { () }
 
 rec_defs:                       
   | rec_def                                     { [$1] }
@@ -49,12 +56,16 @@ conj:
   | comp                    { $1 }
 
 comp:
-  | expr EQ  expr           { BinOp (Eq, $1, $3) }
-  | expr NE  expr           { BinOp (Ne, $1, $3) }
-  | expr LT  expr           { BinOp (Lt, $1, $3) }
-  | expr LE  expr           { BinOp (Le, $1, $3) }
-  | expr GT  expr           { BinOp (Gt, $1, $3) }
-  | expr GE  expr           { BinOp (Ge, $1, $3) }
+  | cons EQ  cons           { BinOp (Eq, $1, $3) }
+  | cons NE  cons           { BinOp (Ne, $1, $3) }
+  | cons LT  cons           { BinOp (Lt, $1, $3) }
+  | cons LE  cons           { BinOp (Le, $1, $3) }
+  | cons GT  cons           { BinOp (Gt, $1, $3) }
+  | cons GE  cons           { BinOp (Ge, $1, $3) }
+  | cons                    { $1 }
+
+cons:                           /* E5: right-associative, below + and above == */
+  | expr CONS cons          { Cons ($1, $3) }
   | expr                    { $1 }
 
 expr:
@@ -85,6 +96,13 @@ factor:
   | LPAREN cond RPAREN      { $2 }
   | LBRACE fields RBRACE    { Record $2 }
   | factor DOT ID           { Field ($1, $3) }
+  | LBRACKET RBRACKET       { Nil }
+  | LBRACKET items RBRACKET { List.fold_right (fun e acc -> Cons (e, acc)) $2 Nil }
+  | LPAREN cond COLON arrow RPAREN { Ascribe ($2, $4) }
+
+items:                          /* [e1, ..., en] is e1 :: ... :: en :: [] */
+  | cond                    { [$1] }
+  | cond COMMA items        { $1 :: $3 }
 
 fields:
   | field                   { [$1] } 
@@ -102,6 +120,7 @@ base:
   | TBOOL                   { TBool }
   | LPAREN arrow RPAREN     { $2 }
   | LBRACE field_types RBRACE { t_record $2 }
+  | TLIST base              { TList $2 }
 
 field_types:
   | field_type              { [$1] }

@@ -19,6 +19,10 @@ type cexp =
          followed by the functions' own closures; the body; its type *)
   | Record of (string * cexp) list * Ast.l_type   (* E4: fields in source order; sorted type *)
   | Field of cexp * string * Ast.l_type           (* E4: e.l; t is the field's type *)
+  | Nil of Ast.l_type                             (* E5: [], with its list type *)
+  | Cons of cexp * cexp * Ast.l_type              (* E5: head :: tail *)
+  | Match of cexp * cexp * symbol * symbol * cexp * Ast.l_type
+      (* E5: match e with [] -> e1 | x :: xs -> e2 *)
 
 let type_of = function
   | Num _ -> Ast.TInt
@@ -33,6 +37,9 @@ let type_of = function
   | LetRec (_, _, _, t) -> t
   | Record (_, t) -> t
   | Field (_, _, t) -> t
+  | Nil t -> t
+  | Cons (_, _, t) -> t
+  | Match (_, _, _, _, _, t) -> t
 
 type fundef = {
   id : int;                             (* f_0, f_1, ... *)
@@ -75,6 +82,11 @@ let rec string_of_cexp = function
   | Record (fields, _) ->
       "{" ^ String.concat ", " (List.map (fun (l, e) -> l ^ " = " ^ string_of_cexp e) fields) ^ "}"
   | Field (e, l, _) -> string_of_cexp e ^ "." ^ l
+  | Nil _ -> "[]"
+  | Cons (a, b, _) -> "(" ^ string_of_cexp a ^ " :: " ^ string_of_cexp b ^ ")"
+  | Match (e, a, x, xs, b, _) ->
+      "(match " ^ string_of_cexp e ^ " with [] -> " ^ string_of_cexp a
+      ^ " | " ^ string_of_symbol x ^ " :: " ^ string_of_symbol xs ^ " -> " ^ string_of_cexp b ^ ")"
 
 let string_of_fundef f =
   "f_" ^ string_of_int f.id
