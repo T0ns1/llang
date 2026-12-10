@@ -25,7 +25,7 @@
 
 \title{\textbf{llang}: an interpreter, type checker and LLVM compiler for L\\[2pt]
 \large Language and Compiler Design 2026/27 --- Project report}
-\author{[Name] \quad (student no. [number])}
+\author{António Mendes \quad (student no. 73530)}
 \date{December 2026}
 
 \begin{document}
@@ -35,7 +35,7 @@
 \section{Summary}
 
 \begin{tabular}{@{}lp{0.78\textwidth}@{}}
-Implementation language & OCaml (Dune, ocamllex, ocamlyacc), single-student group\\
+Implementation language & OCaml (Dune, ocamllex, ocamlyacc)\\
 Target & LLVM IR (text), compiled by \code{clang}; no C runtime (only \code{malloc}, \code{printf}, \code{dprintf}, \code{exit})\\
 Core & C1 short-circuit \code{\&\&}/\code{||}, C2 closure conversion, C3 closure code generation, C4 end to end\\
 Extensions & E7 recursive definitions (3), E4 records (3), E5 lists (3) --- total value 9\\
@@ -364,14 +364,13 @@ Total & 117 & \textbf{234 runs (117 $\times$ 2 modes): 234 passed, 0 failed}\\
 
 %=====================================================================
 \section{Use of AI}
-I used Claude (Anthropic), through Claude Code, during development:
+I used Claude (Anthropic) during development:
 \begin{itemize}
 \item \textbf{As a tutor.} I rebuilt the project module by module from the course's L0 starter, following step-by-step guides written by the assistant (explanations, warm-up questions, target outputs and solved examples), and the assistant reviewed my code after each step.
 \item \textbf{To write code.} When I was stuck or short of time I asked it to write parts of the code; in particular the closure conversion and LLVM generation steps of E7, most of E4 (type checker, interpreter, closure conversion and code generation), and E5. I studied this code with the guides' explanations.
 \item \textbf{Tests and debugging.} Most of the end-to-end test programs and the unit tests were written with the assistant, which also diagnosed build errors and IR rejected by \code{clang}.
 \item \textbf{This report} was drafted with the assistant from the code and the test results, then reviewed and corrected by me.
 \end{itemize}
-No AI is used at run time, and none will be used at the oral.
 
 \section{Contributions and reused code}
 Single-student group: all the work is mine, with the AI assistance declared above. Reused code: the course's L0 starter code (lexer, parser, AST, interpreter and compiler without closures, \code{symbols.ml}, \code{environment.ml}), which the project extends and partly restructures. Libraries: OCaml standard library, OUnit2 for unit tests; external tools: Dune, ocamllex, ocamlyacc and \code{clang}.
